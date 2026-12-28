@@ -1,0 +1,115 @@
+# System architecture
+
+## Status and design boundary
+
+This is a review proposal, not an approved build plan. A standard Next.js + matrix-js-sdk client talking directly to Synapse cannot satisfy the strict per-device/per-group policy. Matrix room membership is user-level, and history visibility is room-wide and applied when an event is sent. A custom authorization gateway plus custom history/key-release behavior is therefore a **blocking feasibility and security gate**.
+
+## Proposed components
+
+```mermaid
+flowchart LR
+  B[Browser: Next.js UI + matrix-js-sdk Rust/WASM crypto] -->|Google session + device identity| A[Next.js application API]
+  B -->|Matrix API through authorization gateway only| G[Matrix authorization gateway]
+  A --> DB[(Application PostgreSQL)]
+  A --> Q[Durable scheduler/outbox]
+  Q --> E[Transactional email]
+  G --> S[Private Synapse]
+  S --> M[(Synapse PostgreSQL)]
+  B -->|E2EE keys only via verified Olm device messages| B
+```
+
+### Browser
+
+- Next.js App Router, TypeScript strict, Tailwind, shadcn/ui, Lucide are the initial UI proposal.
+- Google login starts through a secure server-side OIDC flow.
+- Matrix JS SDK runs in the browser and uses its Rust crypto WASM backend. Crypto state is device-local IndexedDB, encrypted using supported SDK storage mechanisms.
+- One Matrix client/crypto instance per browser crypto store at a time; official SDK warns multiple instances against the same IndexedDB can corrupt crypto state.
+- The browser must not receive Synapse admin tokens or direct homeserver credentials that bypass authorization.
+
+### Application API
+
+- Owns Google identity mapping, profiles, groups, membership, roles, invitations, daily credential verification, delivery metadata, lifecycle states, rate limits, and audit events.
+- Uses a separate PostgreSQL database and migrations.
+- Does not store Matrix message bodies, decrypted attachments, or device private keys.
+- Provides narrowly scoped server-side Synapse administration through a private service identity.
+
+### Matrix authorization gateway (candidate, blocking)
+
+- All Matrix Client-Server API traffic goes through it. Synapse is network-private; browser cannot reach it directly.
+- Authenticates an application session and a specific browser device, then checks per-device, per-group daily authorization and current app membership on every relevant request.
+- Must cover sync, room state, message/history pagination, sends, to-device messages/key delivery, device/key endpoints, receipts, presence, search, and any alternate event/media endpoints retained in the feature set.
+- Must filter encrypted history and key delivery based on owner-granted history permission. It may inspect routing metadata and ciphertext envelopes only; it must not decrypt content.
+- Must prevent users from extracting a Synapse token from browser storage or accessing Synapse by IP/alternate host. Rate limits and audit records apply.
+- This is not a stock Matrix feature. Build only after a prototype demonstrates complete coverage, no bypass, and E2EE-preserving behavior.
+
+### Matrix Synapse
+
+- Self-hosted, no federation, invite-only private rooms, one stable room per group, E2EE enabled before any message.
+- Separate PostgreSQL instance/database from app-owned tables.
+- No public room directory. Admin API is private and accessible only to a restricted backend identity.
+- Daily room membership changes alone do not provide device-specific authorization. Do not treat them as sufficient.
+
+### Jobs and email
+
+- Durable scheduler (pg-boss or equivalent after compatibility review) creates daily credentials, activates them at local midnight, sends code mail, retries delivery, warns for inactivity, and performs deletion/restore transitions.
+- Outbox stores only necessary encrypted recoverable code payload for retries, with a separate key managed outside database. Delete plaintext-bearing payload after successful delivery/expiry.
+- Code email is sent to owner and active admins. Members receive it manually from those people through another channel.
+
+## Technology selection
+
+| Layer | Proposal | Reason / condition |
+|---|---|---|
+| Web | Next.js App Router + strict TypeScript | SSR for public pages and server-side APIs; browser-only crypto boundary must be carefully isolated. |
+| UI | Tailwind + shadcn/ui + Lucide | Responsive component base; accessibility review required. |
+| Auth | Google OAuth 2.0 / OIDC | Matches product; server validates issuer, audience, nonce/state, and verified email. |
+| E2EE | matrix-js-sdk + Rust crypto WASM | Official JS SDK documents E2EE via Rust WASM; test browser persistence and recovery. |
+| Rooms | Synapse, private/no federation | Mature Matrix server, but custom gateway requirement is not solved by Synapse configuration. |
+| App DB | PostgreSQL + Prisma or Drizzle (choose after design spike) | Transactional group/membership lifecycle, constraints, durable job support. |
+| Email | Resend proposed | Free plan has quotas; only after deliverability/region/privacy review. Provider is replaceable. |
+| Jobs | pg-boss proposed | Keeps durable jobs on PostgreSQL; free-tier database suspend limits must be addressed. |
+| Deployment | Docker Compose for reproducible self-hosting | Beta hosting candidate may not support persistent containers at $0. |
+
+## Principal flows
+
+### Daily access
+
+1. At group-local midnight, the prior device/group grant expires. Credential is generated ahead of activation and the previous verifier ceases to authorize.
+2. Owner/admin receive daily code email and distribute it manually.
+3. Each browser device submits code to app API over TLS. API checks Google session, verified device identity, group membership, current date/timezone, verifier, and attempt limits.
+4. On success, gateway records a device+group+date grant. Matrix SDK network requests from that device are authorized only for that group.
+5. The gateway denies all group events/keys to unvalidated devices. It may not remove content already cached locally.
+
+### New member/history grant
+
+1. Owner invites a verified Google email and explicitly chooses history access.
+2. Matching account accepts; device verification completes.
+3. App and gateway update membership/ACLs.
+4. If history is granted, verified clients share only the required encrypted session material through authenticated device-to-device flows; server receives ciphertext only.
+5. If history is later revoked, gateway stops future event/key delivery. Keys/content already delivered remain on devices.
+
+## Architecture alternatives and tradeoffs
+
+- **Direct Matrix client:** simpler and supported by SDK, but does not meet strict per-device/per-group gating. Rejected for current requirements.
+- **Custom authorization gateway:** preserves Matrix crypto/client protocol but adds a security-critical proxy that must mediate every route. Current candidate; expensive to verify and maintain.
+- **Separate Matrix identities/rooms per device/group:** can give more granular membership but creates many identities/rooms, complicates cross-signing, user display, history continuity, key backup, and the one-room product requirement.
+- **App-level UI gate only:** simplest, but permits bypass with an existing Matrix session and is explicitly rejected by the user.
+
+## Deployment topology
+
+Candidate: static/Next web surface + app API + gateway + Synapse + two separate PostgreSQL databases + durable worker + email provider. Private service-to-service network. Only browser-facing TLS endpoints are public. Free-tier beta provider selection remains an open operational gate; do not deploy publicly or incur spend without separate authorization.
+
+## Open technical gates
+
+1. Prove strict per-device ACL across every Matrix route and any alternate clients.
+2. Prove per-member history grant on a single stable room, including encrypted key sharing and later revocation limits.
+3. Validate Rust WASM crypto, IndexedDB persistence, browser privacy modes, cross-signing, backup, and recovery.
+4. Verify Synapse version, room history semantics, admin APIs, and gateway compatibility at implementation planning time.
+5. Validate all free-tier persistence and background-job limitations.
+
+## Official references checked
+
+- [Matrix Client-Server API: room history visibility and encrypted-room behavior](https://spec.matrix.org/latest/client-server-api/)
+- [matrix-js-sdk E2EE documentation](https://matrix-org.github.io/matrix-js-sdk/)
+- [Synapse Admin API: user/device management](https://element-hq.github.io/synapse/latest/admin_api/user_admin_api.html)
+
+The Matrix specification defines history visibility at event-send time and notes that a departed member may retain events they could already access. Megolm session keys are distributed to intended devices; membership changes require key/session handling. These facts are why ordinary room membership is not treated as the requested device+group gate.

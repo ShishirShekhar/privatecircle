@@ -1,0 +1,36 @@
+# Codex Project Instructions
+
+## Primary specification
+Always read and follow `docs/PROJECT_BRIEF.md`.
+
+## Mandatory workflow
+
+Follow this sequence without skipping phases:
+
+1. Discovery: Understand requirements, inspect the repository in read-only mode, and ask clarifying questions.
+2. Documentation: After resolving questions, create complete project documentation.
+3. Review: Present documentation to the user for review.
+4. Revision: Incorporate feedback and update documentation.
+5. Approval: Wait for the exact instruction `APPROVE IMPLEMENTATION`.
+6. Implementation: Only after explicit approval, begin application development.
+
+## Strict restrictions
+
+- Never start application development during discovery.
+- Never install application dependencies before approval.
+- Never create application source code before approval.
+- During the documentation phase, only create or modify documentation files.
+- Never deploy or incur paid infrastructure costs without authorization.
+- Never assume user approval.
+- Do not skip security reviews or testing.
+- Keep documentation synchronized with approved requirements.
+
+## Communication
+
+- Ask questions whenever requirements are ambiguous.
+- Explain important technical decisions.
+- Present recommendations and tradeoffs.
+- Report blockers honestly.
+- Obtain approval before significant architectural changes.
+
+The user is the final decision-maker for product requirements and architecture.
