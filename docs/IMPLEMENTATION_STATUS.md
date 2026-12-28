@@ -10,7 +10,7 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 
 ## Current phase
 
-**Phase 4 — Implementation (approved).** The user gave the exact instruction `APPROVE IMPLEMENTATION`. Work is on `codex/privatecircle-implementation`, pushed to the configured GitHub origin. Start with Matrix gateway/E2EE feasibility and the app foundation. Do not deploy or incur paid costs.
+**Phase 4 — Implementation (approved).** The user gave the exact instruction `APPROVE IMPLEMENTATION`. Work is on `codex/feature-auth-groups`, pushed to the configured GitHub origin; draft PR #1 targets `main`. Keep the Matrix gateway/E2EE feasibility gate open. Do not deploy or incur paid costs.
 
 ## Completed
 
@@ -20,8 +20,9 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - Drafted `README.md` and the PRD, architecture, database, API, security/encryption, threat model, UI/UX, lifecycle, testing, infrastructure, roadmap, decisions, and documentation index.
 - Identified strict per-device/per-group Matrix authorization and selective room history as blocking feasibility/security gates.
 - Added the requested progress ledger.
-- Created and pushed the initial documentation commit `c2352d3` to `codex/privatecircle-implementation`.
-- Verified registry versions for Next.js 16.5.3, matrix-js-sdk 45.4.0, React 19.3.1, TypeScript 7.1.2, Drizzle ORM 0.45.4, openid-client 6.9.1, and Fastify 5.12.10. No dependencies have yet been installed.
+- Created and pushed the initial documentation commit `c2352d3`; created remote `main` from that baseline.
+- Created and pushed `codex/privatecircle-implementation` and `codex/feature-auth-groups`; feature branch has commits through `2613eff`.
+- Verified registry versions for Next.js 16.5.3, matrix-js-sdk 45.4.0, React 19.3.1, Drizzle ORM 0.45.4, openid-client 6.9.1, and Fastify 5.12.10. Dependencies are installed; `npm audit` currently reports zero vulnerabilities.
 - Installed the web/crypto/database/gateway dependencies and approved npm lifecycle scripts only for `argon2` and `esbuild`; npm reported zero vulnerabilities at install time.
 - Added Next.js landing, session/OIDC callback structure, dashboard, group creation UI/API, initial Drizzle schema, `.env.example`, and a pure Matrix gateway authorization policy module.
 - Added six gateway-policy tests. They pass; lint, typecheck, and production build passed after cleanup.
@@ -42,6 +43,7 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - Added durable revocable app sessions, Google OIDC state/nonce/PKCE validation, same-origin write checks, daily credential generation/Argon2id verifier utilities, timezone-aware calendar windows, and persistent group-creation rate buckets.
 - Generated the initial and follow-up PostgreSQL migrations. Migration execution is pending because Docker Desktop's daemon is unavailable in this environment.
 - Google credentials and deployment provider credentials are not present; integration structure can be implemented, but live OAuth/provider verification will need supplied credentials.
+- Docker Desktop is installed but its daemon is unavailable; local PostgreSQL migration execution has not been possible.
 - Exact free-tier provider remains unselected; no external resources created.
 
 ## Verification evidence
