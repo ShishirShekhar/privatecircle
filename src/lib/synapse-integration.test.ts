@@ -373,10 +373,75 @@ describe.skipIf(!enabled)("Synapse provisioning and gateway live integration", (
       headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" },
       body: JSON.stringify({ device_keys: { [outIdentity.memberIdentity.matrixUserId]: [] } }),
     })).status).toBe(403);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/keys/claim`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" },
+      body: JSON.stringify({ one_time_keys: { [outIdentity.memberIdentity.matrixUserId]: { [outIdentity.deviceIdentity.matrixDeviceId]: "signed_curve25519" } } }),
+    })).status).toBe(403);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/sendToDevice/m.room_key/txn_cross_${suffix}`, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" },
+      body: JSON.stringify({ messages: { [outIdentity.memberIdentity.matrixUserId]: { "*": { algorithm: "m.olm.v1.curve25519-aes-sha2" } } } }),
+    })).status).toBe(403);
     expect((await fetch(`${gatewayBase}/_matrix/client/v3/rooms/${encRoom}/join`, { method: "POST", headers: { authorization: `Bearer ${memberJwt}` } })).status).toBe(403);
     expect((await fetch(`${gatewayBase}/_matrix/client/v3/rooms/${encRoom}/state/m.room.history_visibility`, { method: "PUT", headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" }, body: JSON.stringify({ history_visibility: "world_readable" }) })).status).toBe(403);
     expect((await fetch(`${gatewayBase}/_synapse/admin/v2/users`, { headers: { authorization: `Bearer ${memberJwt}` } })).status).toBe(404);
     expect((await fetch(`${gatewayBase}/_matrix/client/v3/search`, { method: "POST", headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" }, body: "{}" })).status).toBe(403);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/rooms/${encRoom}/%2e%2e/%2e%2e/_synapse/admin/v2/users`, { headers: { authorization: `Bearer ${memberJwt}` } })).status).toBe(403);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/rooms/%2521room%3Alocalhost/messages`, { headers: { authorization: `Bearer ${memberJwt}` } })).status).toBe(403);
+
+    // 7b. Verify SDK bootstrap routes, self-only account boundaries, receipts, typing, pagination, and event/context filtering.
+    const encMember = encodeURIComponent(memberIdentity.memberIdentity.matrixUserId);
+    const encOwner = encodeURIComponent(ownerId1.memberIdentity.matrixUserId);
+    const filterRes = await fetch(`${gatewayBase}/_matrix/client/v3/user/${encMember}/filter`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" },
+      body: JSON.stringify({ room: { timeline: { limit: 10 } } }),
+    });
+    expect(filterRes.status).toBe(200);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/user/${encOwner}/filter`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" },
+      body: "{}",
+    })).status).toBe(403);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/user/${encOwner}/account_data/m.direct`, {
+      headers: { authorization: `Bearer ${memberJwt}` },
+    })).status).toBe(403);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/user/${encMember}/rooms/${encRoom}/account_data/m.tag`, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" },
+      body: JSON.stringify({ tags: {} }),
+    })).status).toBe(200);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/pushrules/`, { headers: { authorization: `Bearer ${memberJwt}` } })).status).toBe(200);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/pushrules/global/override/rule1`, { method: "PUT", headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" }, body: "{}" })).status).toBe(403);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/presence/${encMember}/status`, { method: "PUT", headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" }, body: JSON.stringify({ presence: "online" }) })).status).toBe(200);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/presence/${encOwner}/status`, { method: "PUT", headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" }, body: JSON.stringify({ presence: "offline" }) })).status).toBe(403);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/rooms/${encRoom}/typing/${encMember}`, { method: "PUT", headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" }, body: JSON.stringify({ typing: true, timeout: 5000 }) })).status).toBe(200);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/rooms/${encRoom}/receipt/m.read/${encodeURIComponent(postJoinEventId)}`, { method: "POST", headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" }, body: "{}" })).status).toBe(200);
+    expect([403, 404]).toContain((await fetch(`${gatewayBase}/_matrix/client/v3/rooms/${encRoom}/event/${encodeURIComponent(preJoinEventId)}`, { headers: { authorization: `Bearer ${memberJwt}` } })).status);
+    expect([403, 404]).toContain((await fetch(`${gatewayBase}/_matrix/client/v3/rooms/${encRoom}/context/${encodeURIComponent(preJoinEventId)}`, { headers: { authorization: `Bearer ${memberJwt}` } })).status);
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/rooms/${encRoom}/event/${encodeURIComponent(postJoinEventId)}`, { headers: { authorization: `Bearer ${memberJwt}` } })).status).toBe(200);
+    const postCtxRes = await fetch(`${gatewayBase}/_matrix/client/v3/rooms/${encRoom}/context/${encodeURIComponent(postJoinEventId)}`, { headers: { authorization: `Bearer ${memberJwt}` } });
+    expect(postCtxRes.status).toBe(200);
+    const postCtxBody = (await postCtxRes.json()) as { events_before?: Array<{ event_id: string }> };
+    expect((postCtxBody.events_before ?? []).map((e) => e.event_id)).not.toContain(preJoinEventId);
+
+    // Pagination must never leak pre-join events even when stepping backward via `from` token.
+    const page1 = (await (await fetch(`${gatewayBase}/_matrix/client/v3/rooms/${encRoom}/messages?dir=b&limit=1`, { headers: { authorization: `Bearer ${memberJwt}` } })).json()) as { end?: string; chunk: Array<{ event_id: string }> };
+    if (page1.end) {
+      const page2 = (await (await fetch(`${gatewayBase}/_matrix/client/v3/rooms/${encRoom}/messages?dir=b&limit=20&from=${encodeURIComponent(page1.end)}`, { headers: { authorization: `Bearer ${memberJwt}` } })).json()) as { chunk: Array<{ event_id: string }> };
+      expect(page2.chunk.map((e) => e.event_id)).not.toContain(preJoinEventId);
+    }
+
+    // Check Synapse's live key-backup creation route works through the gateway.
+    const backupVerRes = await fetch(`${gatewayBase}/_matrix/client/v3/room_keys/version`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${memberJwt}`, "content-type": "application/json" },
+      body: JSON.stringify({ algorithm: "m.megolm_backup.v1.curve25519-aes-sha2", auth_data: { public_key: "dummy-pub-key" } }),
+    });
+    expect(backupVerRes.status).toBe(200);
+    const { version } = (await backupVerRes.json()) as { version: string };
+    expect((await fetch(`${gatewayBase}/_matrix/client/v3/room_keys/version/${encodeURIComponent(version)}`, { headers: { authorization: `Bearer ${memberJwt}` } })).status).toBe(200);
 
     // 8. Verify revoking the daily grant immediately blocks further traffic.
     await db.update(deviceGroupGrants).set({ revokedAt: new Date() }).where(eq(deviceGroupGrants.deviceId, memberDev.id));

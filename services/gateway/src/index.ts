@@ -66,8 +66,12 @@ function matrixUserIdsInPath(path: string) {
   }).filter((part) => part.startsWith("@"));
 }
 
-function filterTimeline(response: Record<string, unknown>, policy: RoomPolicy) {
+function filterTimeline(response: Record<string, unknown>, policy: RoomPolicy, routeClass: string) {
   if (policy.historyAccess === "all_history") return response;
+  if (routeClass === "room_event") {
+    if (typeof response.origin_server_ts !== "number" || !canAccessEvent(policy, response.origin_server_ts)) return null;
+    return response;
+  }
   if (Array.isArray(response.chunk)) response.chunk = response.chunk.filter((event) => isObject(event) && typeof event.origin_server_ts === "number" && canAccessEvent(policy, event.origin_server_ts));
   if (isObject(response.event)) {
     if (typeof response.event.origin_server_ts !== "number" || !canAccessEvent(policy, response.event.origin_server_ts)) return null;
@@ -213,6 +217,9 @@ app.route({
     }
 
     const pathUserIds = matrixUserIdsInPath(path);
+    if (decision.selfOnlyUser && pathUserIds.some((userId) => userId !== claims.matrixUserId)) {
+      return reply.code(403).send({ errcode: "M_FORBIDDEN", error: "This operation is restricted to your own group identity." });
+    }
     if (pathUserIds.length > 0 || decision.routeClass === "presence") {
       const allowed = await groupMatrixUserIds(claims.groupId);
       if (pathUserIds.some((userId) => !allowed.has(userId))) return reply.code(403).send({ errcode: "M_FORBIDDEN", error: "This group identity cannot access that user." });
@@ -267,13 +274,16 @@ app.route({
     if (decision.routeClass === "sync" && isObject(payload)) {
       payload = filterSyncResponse(payload as { rooms?: Record<string, Record<string, { timeline?: { events?: { origin_server_ts?: number }[] } }>> }, identity.matrixRoomId, identity.policy);
     } else if (["room_messages", "room_relations", "room_context", "room_event"].includes(decision.routeClass) && isObject(payload)) {
-      payload = filterTimeline(payload, identity.policy);
+      payload = filterTimeline(payload, identity.policy, decision.routeClass);
       if (!payload) return reply.code(404).send({ errcode: "M_NOT_FOUND", error: "Event is not available." });
     } else if (decision.routeClass === "keys_query" && isObject(payload)) {
       const allowed = await groupMatrixUserIds(claims.groupId);
       payload.device_keys = filterMatrixUserMap(payload.device_keys, allowed);
       payload.master_keys = filterMatrixUserMap(payload.master_keys, allowed);
       payload.self_signing_keys = filterMatrixUserMap(payload.self_signing_keys, allowed);
+    } else if (decision.routeClass === "keys_claim" && isObject(payload)) {
+      const allowed = await groupMatrixUserIds(claims.groupId);
+      payload.one_time_keys = filterMatrixUserMap(payload.one_time_keys, allowed);
     }
 
     reply.header("cache-control", "no-store").header("content-type", responseType);

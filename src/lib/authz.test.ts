@@ -54,9 +54,17 @@ describe("Matrix gateway authorization policy", () => {
     expect(classifyMatrixRequest("POST", "/_matrix/client/v3/keys/query")).toMatchObject({ kind: "proxy", routeClass: "keys_query" });
     expect(classifyMatrixRequest("POST", "/_matrix/client/v3/keys/claim")).toMatchObject({ kind: "proxy", routeClass: "keys_claim" });
     expect(classifyMatrixRequest("POST", "/_matrix/client/v3/keys/signatures/upload")).toMatchObject({ kind: "proxy", routeClass: "own_identity_crypto" });
-    expect(classifyMatrixRequest("POST", "/_matrix/client/v3/user/%40pc_a%3Alocalhost/filter")).toMatchObject({ kind: "proxy", routeClass: "account" });
+    expect(classifyMatrixRequest("POST", "/_matrix/client/v3/user/%40pc_a%3Alocalhost/filter")).toMatchObject({ kind: "proxy", routeClass: "filter", selfOnlyUser: true });
+    expect(classifyMatrixRequest("GET", "/_matrix/client/v3/user/%40pc_a%3Alocalhost/account_data/m.direct")).toMatchObject({ kind: "proxy", routeClass: "account_data", selfOnlyUser: true });
+    expect(classifyMatrixRequest("PUT", "/_matrix/client/v3/user/%40pc_a%3Alocalhost/rooms/%21room%3Alocalhost/account_data/m.tag")).toMatchObject({ kind: "proxy", routeClass: "room_account_data", selfOnlyUser: true, roomId: "!room:localhost", requiresRoomGrant: true });
+    expect(classifyMatrixRequest("GET", "/_matrix/client/v3/user/%40pc_a%3Alocalhost/openid/request_token").kind).toBe("deny");
+    expect(classifyMatrixRequest("PUT", "/_matrix/client/v3/presence/%40pc_a%3Alocalhost/status")).toMatchObject({ kind: "proxy", routeClass: "presence", selfOnlyUser: true });
+    expect(classifyMatrixRequest("GET", "/_matrix/client/v3/presence/%40pc_b%3Alocalhost/status")).toMatchObject({ kind: "proxy", routeClass: "presence", selfOnlyUser: false });
     expect(classifyMatrixRequest("GET", "/_matrix/client/v3/pushrules/")).toMatchObject({ kind: "proxy", routeClass: "account" });
     expect(classifyMatrixRequest("PUT", "/_matrix/client/v3/pushrules/global/override/1")).toMatchObject({ kind: "deny", reason: "pushrules_are_read_only" });
+    expect(classifyMatrixRequest("GET", "/_matrix/client/v3/rooms/%21r%3Alocalhost/../../_synapse/admin/v2/users")).toMatchObject({ kind: "deny", reason: "unsafe_path_encoding" });
+    expect(classifyMatrixRequest("GET", "/_matrix/client/v3/rooms/%2521r%3Alocalhost/messages")).toMatchObject({ kind: "deny", reason: "unsafe_path_encoding" });
+    expect(classifyMatrixRequest("GET", "/_matrix/client/v3/rooms/%2e%2e/messages")).toMatchObject({ kind: "deny", reason: "unsafe_path_encoding" });
     expect(classifyMatrixRequest("GET", "/_matrix/client/v3/keys/unknown").kind).toBe("deny");
     expect(classifyMatrixRequest("GET", "/_matrix/client/v3/keys/query").kind).toBe("deny");
     expect(classifyMatrixRequest("POST", "/_matrix/client/v3/account/password").kind).toBe("deny");
