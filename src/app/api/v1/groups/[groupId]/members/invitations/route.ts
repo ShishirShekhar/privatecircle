@@ -64,7 +64,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ gr
   const rawToken = generateInvitationToken();
   const tokenHash = hashInvitationToken(rawToken);
   const expiresAt = new Date(Date.now() + INVITATION_TTL_MS);
-  const acceptUrl = new URL(`/api/v1/invitations/${rawToken}/accept`, env.APP_ORIGIN).toString();
+  const acceptUrl = new URL(`/invitations/${rawToken}`, env.APP_ORIGIN).toString();
   const requestId = extractRequestId(request.headers);
 
   const [invitation, mail] = await db.transaction(async (tx) => {

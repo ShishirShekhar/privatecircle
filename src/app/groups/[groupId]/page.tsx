@@ -3,9 +3,10 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
+import { GroupMembersPanel } from "@/components/group-members-panel";
 import { GroupSetupPanel } from "@/components/group-setup-panel";
 import { getDb } from "@/lib/db";
-import { dailyCredentials, deviceGroupGrants, emailDeliveries, groupDeviceIdentities, groupMemberIdentities, groupMemberships, groups } from "@/lib/db/schema";
+import { dailyCredentials, deviceGroupGrants, emailDeliveries, groupDeviceIdentities, groupMemberIdentities, groupMemberships, groups, invitations, users } from "@/lib/db/schema";
 import { DEVICE_COOKIE_NAME, deriveDeviceStatus, deriveGroupGateStatus, getCurrentDevice } from "@/lib/device-auth";
 import { env } from "@/lib/env";
 import { getSession } from "@/lib/session";
@@ -85,6 +86,31 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
     hasExpiredGrantForCurrent,
   });
 
+  const memberRows = await db
+    .select({
+      userId: users.id,
+      displayName: users.displayName,
+      role: groupMemberships.role,
+      historyAccess: groupMemberships.historyAccess,
+      joinedAt: groupMemberships.joinedAt,
+    })
+    .from(groupMemberships)
+    .innerJoin(users, eq(users.id, groupMemberships.userId))
+    .where(and(eq(groupMemberships.groupId, groupId), eq(groupMemberships.status, "active")));
+
+  const isOwner = row.role === "owner";
+  const pendingInvites = isOwner
+    ? await db
+        .select({
+          id: invitations.id,
+          email: invitations.emailNormalized,
+          historyAccess: invitations.historyAccess,
+          expiresAt: invitations.expiresAt,
+        })
+        .from(invitations)
+        .where(and(eq(invitations.groupId, groupId), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)))
+    : [];
+
   return <main className="form-page"><Link href="/dashboard" className="back-link">← Back to circles</Link><span className="eyebrow">Private group · {row.role}</span><h1>{row.group.name}</h1><p className="form-intro" style={{ marginBottom: 24 }}>{row.group.description || "A private group conversation"}</p>
     <GroupSetupPanel
       groupId={groupId}
@@ -108,7 +134,25 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
       <p>Encrypted room: {roomReady ? "Initialized" : "Pending owner setup"}</p>
       <p>Daily password: {credential ? `Active for ${credential.localDate} (expires ${credential.validUntil.toLocaleString()})` : "Not ready yet"}</p>
       <p>Code email delivery: {latestMail ? (latestMail.status === "sent" ? "Sent" : `${latestMail.status} (${env.RESEND_API_KEY ? "awaiting retry" : "no RESEND_API_KEY configured"})`) : "None queued yet"}</p>
-      <p>Members: managed by the owner</p>
     </section>
+    <GroupMembersPanel
+      groupId={groupId}
+      currentUserId={session.userId}
+      isOwner={isOwner}
+      emailConfigured={Boolean(env.RESEND_API_KEY)}
+      initialMembers={memberRows.map((m) => ({
+        userId: m.userId,
+        displayName: m.displayName,
+        role: m.role,
+        historyAccess: isOwner || m.userId === session.userId ? m.historyAccess : null,
+        joinedAt: m.joinedAt.toISOString(),
+      }))}
+      initialInvitations={pendingInvites.map((inv) => ({
+        id: inv.id,
+        email: inv.email,
+        historyAccess: inv.historyAccess,
+        expiresAt: inv.expiresAt.toISOString(),
+      }))}
+    />
   </main>;
 }
