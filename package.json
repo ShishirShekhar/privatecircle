@@ -19,7 +19,7 @@
     "dev:outbox": "tsx scripts/show-local-outbox.ts",
     "gateway:dev": "tsx services/gateway/src/index.ts",
     "gateway:typecheck": "tsc --noEmit -p services/gateway/tsconfig.json",
-    "test:integration": "RUN_LOCAL_INTEGRATION=1 vitest run src/lib/synapse-integration.test.ts"
+    "test:integration": "RUN_LOCAL_INTEGRATION=1 vitest run src/lib/synapse-integration.test.ts src/lib/megolm-history-gate.test.ts"
   },
   "dependencies": {
     "@fastify/rate-limit": "^10.3.0",
