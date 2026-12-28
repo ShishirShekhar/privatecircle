@@ -10,7 +10,7 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 
 ## Current phase
 
-**Phase 4 — Implementation (approved).** The user gave the exact instruction `APPROVE IMPLEMENTATION`. Work is on `codex/feature-auth-groups`, pushed to the configured GitHub origin; draft PR #1 targets `main`. Keep the Matrix gateway/E2EE feasibility gate open. Do not deploy or incur paid costs.
+**Phase 4 — Implementation (approved).** The user gave the exact instruction `APPROVE IMPLEMENTATION`. Foundation PR #1 merged to `main` at `638de3d`; completed branches were deleted. Current work is isolated on `codex/feature-matrix-gateway`. Keep the Matrix gateway/E2EE feasibility gate open. Do not deploy or incur paid costs.
 
 ## Completed
 
@@ -22,6 +22,8 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - Added the requested progress ledger.
 - Created and pushed the initial documentation commit `c2352d3`; created remote `main` from that baseline.
 - Created and pushed `codex/privatecircle-implementation` and `codex/feature-auth-groups`; feature branch has commits through `2613eff`.
+- Merged PR #1 (`codex/feature-auth-groups`) into `main` after local lint/typecheck/tests/build passed and GitGuardian passed. Deleted the completed feature branch and redundant `codex/privatecircle-implementation` branch.
+- Created and pushed `codex/feature-matrix-gateway` from merged `main`.
 - Verified registry versions for Next.js 16.5.3, matrix-js-sdk 45.4.0, React 19.3.1, Drizzle ORM 0.45.4, openid-client 6.9.1, and Fastify 5.12.10. Dependencies are installed; `npm audit` currently reports zero vulnerabilities.
 - Installed the web/crypto/database/gateway dependencies and approved npm lifecycle scripts only for `argon2` and `esbuild`; npm reported zero vulnerabilities at install time.
 - Added Next.js landing, session/OIDC callback structure, dashboard, group creation UI/API, initial Drizzle schema, `.env.example`, and a pure Matrix gateway authorization policy module.
