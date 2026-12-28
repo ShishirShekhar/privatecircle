@@ -94,7 +94,7 @@ export function DeviceManager({ initialDevices, currentDeviceId }: { initialDevi
       <section className="status-callout" style={{ margin: 0 }}>
         <span className="status-dot" style={{ background: currentDevice?.status === "verified" ? "#33a46e" : "#d9a94b" }} />
         {currentDevice?.status === "verified"
-          ? "This browser device is verified for daily-code access. Browser-side Matrix E2EE (cross-signing & recovery key) is not connected yet."
+          ? "This browser device is verified for daily-code access. Open a group and enter today's code to start Matrix E2EE (Rust/WASM crypto, recovery key backup, and cross-signing) for that circle."
           : currentDevice?.status === "pending_verification"
             ? hasVerifiedDevice
               ? "This browser is pending verification. Open PrivateCircle on an already verified device to approve it."
