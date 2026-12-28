@@ -70,7 +70,7 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - `npm run gateway:typecheck` — passed on 2026-12-28 for the scoped Fastify proxy.
 - No Synapse, PostgreSQL, Google OAuth, email, Matrix crypto, gateway proxy, or backup integration has been verified end-to-end.
 - Gateway smoke check — passed for local startup, `/healthz`, and same-origin CORS preflight using dummy configuration; no homeserver or database connection was attempted.
-- Gateway feature branch includes `30fc485` plus ongoing scoped-token/proxy work; it remains open because identity provisioning, route coverage, and the required security properties are incomplete or unverified.
+- Gateway feature branch head `2cc8c21` adds scoped credentials and an HTTP proxy prototype; it remains open because identity provisioning, route coverage, and required security properties are incomplete or unverified.
 
 ## Blocking risks and decisions
 
