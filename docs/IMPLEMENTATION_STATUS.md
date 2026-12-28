@@ -10,7 +10,7 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 
 ## Current phase
 
-**Phase 1 — Documentation review draft.** Discovery answers have been captured and a documentation package drafted. The user is reviewing the package. Implementation is not authorized. Do not create application code, install dependencies, scaffold frameworks, or deploy until the user gives the exact instruction `APPROVE IMPLEMENTATION` after documentation review and revision.
+**Phase 4 — Implementation (approved).** The user gave the exact instruction `APPROVE IMPLEMENTATION`. Work is on `codex/privatecircle-implementation`, pushed to the configured GitHub origin. Start with Matrix gateway/E2EE feasibility and the app foundation. Do not deploy or incur paid costs.
 
 ## Completed
 
@@ -20,22 +20,22 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - Drafted `README.md` and the PRD, architecture, database, API, security/encryption, threat model, UI/UX, lifecycle, testing, infrastructure, roadmap, decisions, and documentation index.
 - Identified strict per-device/per-group Matrix authorization and selective room history as blocking feasibility/security gates.
 - Added the requested progress ledger.
-- No application code, dependencies, tests, migrations, Docker configuration, or deployment were created.
+- Created and pushed the initial documentation commit `c2352d3` to `codex/privatecircle-implementation`.
+- Verified registry versions for Next.js 16.5.3, matrix-js-sdk 45.4.0, React 19.3.1, TypeScript 7.1.2, Drizzle ORM 0.45.4, openid-client 6.9.1, and Fastify 5.12.10. No dependencies have yet been installed.
 
 ## Remaining before implementation approval
 
-1. User reviews all documentation and requests changes.
-2. Incorporate feedback and synchronize affected docs.
-3. Present the revised/final documentation package.
-4. Wait for the exact user instruction `APPROVE IMPLEMENTATION`.
+1. Validate a per-device, per-group Matrix gateway on every required API path.
+2. Validate selective history/key release and E2EE behavior.
+3. Build the approved application and automation in roadmap order.
+4. Run implementation and security tests; update docs and this ledger with evidence.
+5. Do not deploy or spend money without separate authorization.
 
-## Remaining after implementation approval
+## Current work
 
-- Validate a custom Matrix authorization gateway that blocks all direct and alternate access paths per device and group.
-- Validate per-member historical event and key release in one continuing encrypted room.
-- Validate browser Rust/WASM crypto, device verification, cross-signing, recovery, and security boundaries.
-- Select free-tier providers that satisfy persistence, email, and backup constraints; disclose limits or stop if data integrity cannot be met.
-- Implement the approved product in roadmap order; add tests and update this ledger with actual evidence.
+- Registry compatibility checked; next create the web/gateway workspace and a narrowly scoped authorization proof.
+- Google credentials and deployment provider credentials are not present; integration structure can be implemented, but live OAuth/provider verification will need supplied credentials.
+- Exact free-tier provider remains unselected; no external resources created.
 
 ## Blocking risks and decisions
 
