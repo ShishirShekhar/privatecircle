@@ -42,7 +42,7 @@
 
 The gateway must expose the compatible subset of Matrix Client-Server API used by the SDK, including sync, room state, event send, event history, to-device key messages, verification, device listing, receipts, presence, and typing. It binds each short-lived gateway credential to one app user, browser device, group, and corresponding Matrix user/device identity, then applies membership, daily grant, and history permission before forwarding or returning data.
 
-The API contract must explicitly reject direct Synapse access. Gateway bearer credentials are short-lived and audience-bound; they are not Synapse tokens. Gateway access decisions use app user ID, browser device ID, group ID, the mapped Matrix user/device identity, room ID, daily device-group grant, membership, and history ACL. A Matrix identity cannot be reused across groups or browser devices. Do not rely solely on UI routes.
+The API contract must explicitly reject direct Synapse access. Gateway bearer credentials are short-lived and audience-bound; they are not Synapse tokens. The gateway maps each credential to one encrypted upstream Matrix access token and never accepts a Synapse token from the browser. Gateway access decisions use app user ID, browser device ID, group ID, the mapped Matrix user/device identity, room ID, daily device-group grant, membership, and history ACL. A Matrix identity cannot be reused across groups or browser devices. Do not rely solely on UI routes.
 
 ## Request examples
 
@@ -51,16 +51,18 @@ The API contract must explicitly reject direct Synapse access. Gateway bearer cr
 `POST /api/v1/groups/{groupId}/daily-access/validate`
 
 ```json
-{ "code": "ABCD-EFGH-JKLM-NPQR", "deviceId": "device-id-from-verified-session" }
+{ "code": "ABCD-EFGH-JKLM-NPQR" }
 ```
+
+The server binds the request to the browser device cookie; a caller cannot select another device ID in the body.
 
 Success response:
 
 ```json
-{ "status": "valid", "validUntil": "2026-12-29T00:00:00+05:30" }
+{ "status": "valid", "validUntil": "2026-12-29T00:00:00+05:30", "deviceId": "app-device-id", "matrixIdentity": { "userId": "@pc_identity:example.org", "deviceId": "PC_DEVICE1" }, "gatewayCredential": "short-lived-group-scoped-jwt" }
 ```
 
-The response does not contain the code, verifier, Matrix token, or encryption key. Invalid attempts return the same generic error regardless of whether code, membership, or group state failed, subject to usability and abuse review.
+The response does not contain the code, verifier, upstream Matrix access token, or encryption key. The gateway credential is scoped to this user's browser device, group, Matrix identity, and current daily grant, and expires at the group's local midnight. Invalid attempts return the same generic error regardless of whether code, membership, or group state failed, subject to usability and abuse review.
 
 ### Create invitation
 

@@ -41,9 +41,8 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 
 ## Current work
 
-- The current gateway work is only a policy classifier/unit-test prototype. It is not an HTTP proxy and does not prove end-to-end enforcement.
-- The prototype fails closed for client membership operations and blocks opaque to-device delivery unless all active groups are unlocked. User selected the separate Matrix identity per group/device approach to isolate this traffic; implementation and route coverage remain incomplete.
-- Current Matrix feasibility blocker: `/sync` carries both room timelines and to-device events, and the latter carry Olm-encrypted payloads. A gateway cannot identify the room/group from those ciphertexts. Synapse third-party rules callbacks validate incoming events; they do not provide the required per-device response filtering for sync/history. A route classifier alone cannot satisfy the approved group gate or per-member history rule. See the [Matrix Client-Server API](https://spec.matrix.org/latest/client-server-api/) and [Synapse third-party rules callbacks](https://element-hq.github.io/synapse/latest/modules/third_party_rules_callbacks.html).
+- The Matrix gateway now has a Fastify proxy prototype. It verifies short-lived scoped credentials, rechecks membership and daily grants in PostgreSQL, decrypts only the matching identity's Matrix access token, restricts rooms and key-routing user IDs to that group, and filters timeline responses for `from_join`. This has unit/type coverage but no Synapse integration proof.
+- The gateway and group/device identity model are still incomplete: identity provisioning and room membership automation do not exist, many SDK routes need compatibility review, Synapse is not running here, and direct-network bypass and response filtering have not been adversarially tested. `/sync` carries opaque Olm messages; the selected separate identity per group/device scopes those messages by identity, but the gateway must still enforce every API path. See the [Matrix Client-Server API](https://spec.matrix.org/latest/client-server-api/) and [Synapse third-party rules callbacks](https://element-hq.github.io/synapse/latest/modules/third_party_rules_callbacks.html).
 - Daily credential creation generates a per-group/date code, stores an Argon2id verifier and keyed fingerprint, and queues the code only in an AES-256-GCM encrypted outbox for owner email. The validation API checks active membership, a verified browser device, and a provisioned identity for that group before checking the current credential and recording a device/group grant. It does not enforce access to Matrix traffic.
 - Device registration creates a pending device record and sets an HttpOnly cookie. No device approval/recovery flow exists yet, so daily validation denies pending devices. Cookie lookup is scoped to the signed-in account and excludes revoked devices.
 - Owner email delivery is attempted during group creation. Failed/missing-provider delivery remains encrypted in the outbox; no retry worker or daily credential rotation job exists.
@@ -57,18 +56,21 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - Added the `group_device_identities` schema mapping and changed the existing browser identifier to `platformDeviceId`; narrowed the gateway policy prototype to require matching app device, group, Matrix user, and Matrix device IDs. Synapse provisioning/proxy integration is not implemented.
 - User approved the group/device-scoped Matrix identity architecture. Architecture, database, requirements, and security docs record the choice and its remaining identity provisioning, history-filtering, and verification requirements.
 - Added the repository rule to create automated test cases for every new feature. CI/CD is recorded as a first-release readiness task.
+- User approved PC-ARCH-02: distinct Matrix access token per group/device identity, encrypted at rest with an external key; browser receives only a short-lived scoped gateway credential.
+- Added authenticated AES-256-GCM token-envelope helpers and scoped gateway JWT helpers with automated tests. Added an HTTP proxy prototype that uses the encrypted matching token upstream; identity provisioning is still required before traffic can succeed.
 
 ## Verification evidence
 
 - `npm run typecheck` — passed on 2026-12-28.
-- `npm test` — passed, 2 files / 9 tests, on 2026-12-28.
+- `npm test` — passed, 4 files / 17 tests, on 2026-12-28.
 - `npm run lint` — passed on 2026-12-28.
 - `npm run build` — passed on 2026-12-28; generated routes include device registration and daily access validation.
 - `npm audit` — passed with zero vulnerabilities on 2026-12-28.
 - `npm run db:generate` — passed; generated schema migration files. `npm run db:migrate` — not run; local Docker daemon is unavailable.
-- `npm run gateway:typecheck` — passed after adding group and Matrix identity binding to the policy prototype.
+- `npm run gateway:typecheck` — passed on 2026-12-28 for the scoped Fastify proxy.
 - No Synapse, PostgreSQL, Google OAuth, email, Matrix crypto, gateway proxy, or backup integration has been verified end-to-end.
-- Gateway feature branch head after rebase onto current `main`: `f6b6ff5`; branch remains open because the authorization design is incomplete and the required security properties are unverified.
+- Gateway smoke check — passed for local startup, `/healthz`, and same-origin CORS preflight using dummy configuration; no homeserver or database connection was attempted.
+- Gateway feature branch includes `30fc485` plus ongoing scoped-token/proxy work; it remains open because identity provisioning, route coverage, and the required security properties are incomplete or unverified.
 
 ## Blocking risks and decisions
 

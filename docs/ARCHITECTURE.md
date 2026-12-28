@@ -37,6 +37,7 @@ flowchart LR
 
 - All Matrix Client-Server API traffic goes through it. Synapse is network-private; browser cannot reach it directly.
 - Authenticates a short-lived group-scoped gateway credential mapped to one app user, browser device, and Matrix group/device identity. It checks current membership and daily authorization on every relevant request.
+- Decrypts only the matching identity's Matrix access token using an external encryption key; never accepts a browser-supplied Synapse token. Gateway credentials and Matrix tokens have separate audiences and purposes.
 - Must cover sync, room state, message/history pagination, sends, to-device messages/key delivery, device/key endpoints, receipts, presence, search, and any alternate event/media endpoints retained in the feature set.
 - Must filter room event responses based on owner-granted history permission. The separate group identity isolates opaque Olm to-device messages to one group/device; the gateway still must enforce daily grants and history rules on every route. It may inspect routing metadata and ciphertext envelopes only; it must not decrypt content.
 - Must prevent users from extracting a Synapse token from browser storage or accessing Synapse by IP/alternate host. Rate limits and audit records apply.

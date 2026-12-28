@@ -14,6 +14,8 @@ const schema = z.object({
   EMAIL_OUTBOX_KEY: z.string().optional(),
   SYNAPSE_INTERNAL_URL: z.string().url().optional(),
   SYNAPSE_ADMIN_TOKEN: z.string().optional(),
+  MATRIX_TOKEN_ENCRYPTION_KEY: z.string().optional(),
+  MATRIX_TOKEN_ENCRYPTION_KEY_ID: z.string().min(1).max(32).default("v1"),
   GATEWAY_SIGNING_SECRET: z.string().min(32).optional(),
   GATEWAY_PORT: z.coerce.number().int().positive().default(4100),
   GATEWAY_PUBLIC_ORIGIN: z.string().url().default("http://localhost:4100"),

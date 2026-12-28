@@ -19,7 +19,7 @@
 
 ### `group_device_identities`
 
-`id PK`, `group_id FK`, `device_id FK`, `matrix_user_id`, `matrix_device_id`, `status`, `created_at`, `provisioned_at`, `revoked_at`. Unique `(group_id, device_id)` and unique Matrix identity/device tuple. Each row maps one verified browser device to its separate Matrix identity for one group. No Synapse access token or private key is stored in the app database; gateway authentication must use a restricted server-side Matrix service credential and a short-lived, group-scoped client credential.
+`id PK`, `group_id FK`, `device_id FK`, `matrix_user_id`, `matrix_device_id`, nullable `encrypted_access_token`, `status`, `created_at`, `provisioned_at`, `revoked_at`. Unique `(group_id, device_id)` and unique `matrix_user_id`. Each row maps one verified browser device to its separate Matrix identity for one group. The Matrix access token is encrypted with AES-256-GCM using a 32-byte key held outside the database; the ciphertext envelope records its key version. The raw upstream token and all private keys stay off the browser.
 
 ### `groups`
 

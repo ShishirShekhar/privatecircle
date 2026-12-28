@@ -50,6 +50,7 @@ The user selected a separate Matrix user/device identity for each PrivateCircle 
 - Google OAuth establishes PrivateCircle identity; app session is HttpOnly, Secure, SameSite, rotated, revocable, and bound to a registered device.
 - OAuth state, nonce, issuer, audience, signature, expiry, and verified email are validated server-side.
 - Group permission checks happen in API and gateway; frontend state is never authoritative.
+- Browser-held Matrix gateway credentials are short-lived and group/device scoped. The corresponding Matrix access token is encrypted at rest using an external AES-256-GCM key and is only attached by the gateway to the matching upstream request.
 - Synapse admin credentials are restricted to a private backend. Federation is disabled. No public room directory.
 - CSRF, XSS, clickjacking, dependency supply-chain, SSRF, upload risks (no uploads in v1), and abuse controls are included in review.
 

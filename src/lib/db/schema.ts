@@ -69,13 +69,14 @@ export const groupDeviceIdentities = pgTable("group_device_identities", {
   deviceId: uuid("device_id").notNull().references(() => devices.id, { onDelete: "cascade" }),
   matrixUserId: text("matrix_user_id").notNull(),
   matrixDeviceId: text("matrix_device_id").notNull(),
+  encryptedAccessToken: text("encrypted_access_token"),
   status: text("status").notNull().default("pending"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   provisionedAt: timestamp("provisioned_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
 }, (table) => [
   uniqueIndex("group_device_identity_group_device_uq").on(table.groupId, table.deviceId),
-  uniqueIndex("group_device_identity_matrix_device_uq").on(table.matrixUserId, table.matrixDeviceId),
+  uniqueIndex("group_device_identity_matrix_user_uq").on(table.matrixUserId),
   index("group_device_identity_device_status_idx").on(table.deviceId, table.status),
 ]);
 

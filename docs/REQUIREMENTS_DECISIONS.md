@@ -59,3 +59,5 @@ Status: discovery and documentation review complete; implementation approved. Ar
 ## Approved architecture decision
 
 **PC-ARCH-01 — Group/device-scoped Matrix identities (2026-12-28):** Use a separate Matrix identity and crypto store for each PrivateCircle user, group, and browser device. Preserve one stable Matrix room per group. This isolates opaque to-device traffic by group and device. A gateway still must authorize and filter every Matrix route, including member-specific history. This choice adds identity provisioning and crypto recovery complexity; it does not by itself complete the security proof.
+
+**PC-ARCH-02 — Per-identity upstream credentials (2026-12-28):** Store a distinct Matrix access token for each group/device identity, encrypted at rest with AES-256-GCM and a key kept outside PostgreSQL. The browser receives only a short-lived gateway credential scoped to that identity. This narrows credential exposure to one identity and requires key management and rotation.

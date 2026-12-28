@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAccessEvent, canAccessRoom, classifyMatrixRequest, filterRoomEvents } from "../../services/gateway/src/authorization";
+import { canAccessEvent, canAccessRoom, classifyMatrixRequest, filterMatrixUserMap, filterRoomEvents, filterSyncResponse } from "../../services/gateway/src/authorization";
 
 describe("Matrix gateway authorization policy", () => {
   it("fails closed for admin, search, media, and unknown routes", () => {
@@ -12,10 +12,13 @@ describe("Matrix gateway authorization policy", () => {
   it("requires a room-bound grant for room-specific Matrix operations", () => {
     expect(classifyMatrixRequest("GET", "/_matrix/client/v3/rooms/%21room%3Aexample.org/messages")).toMatchObject({ kind: "proxy", roomId: "!room:example.org", requiresRoomGrant: true });
     expect(classifyMatrixRequest("PUT", "/_matrix/client/v3/rooms/%21room%3Aexample.org/send/m.room.encrypted/txn1")).toMatchObject({ kind: "proxy", requiresRoomGrant: true });
+    expect(classifyMatrixRequest("POST", "/_matrix/client/v3/rooms/%21room%3Aexample.org/receipt/m.read/%24event")).toMatchObject({ kind: "proxy", routeClass: "room_receipt" });
+    expect(classifyMatrixRequest("POST", "/_matrix/client/v3/rooms/%21room%3Aexample.org/read_markers")).toMatchObject({ kind: "proxy", routeClass: "room_read_markers" });
   });
 
   it("does not allow room membership changes through the client gateway", () => {
     expect(classifyMatrixRequest("POST", "/_matrix/client/v3/rooms/%21room%3Aexample.org/join")).toMatchObject({ kind: "deny", reason: "membership_changes_are_app_managed" });
+    expect(classifyMatrixRequest("PUT", "/_matrix/client/v3/rooms/%21room%3Aexample.org/state/m.room.history_visibility")).toMatchObject({ kind: "deny", reason: "room_state_is_app_managed" });
   });
 
   it("requires active membership and a current device grant", () => {
@@ -25,6 +28,7 @@ describe("Matrix gateway authorization policy", () => {
     expect(canAccessRoom(principal, { ...base, deviceGrant: false }, 101)).toBe(false);
     expect(canAccessRoom(principal, { ...base, activeMember: false }, 101)).toBe(false);
     expect(canAccessRoom({ ...principal, groupId: "g2" }, base, 101)).toBe(false);
+    expect(canAccessRoom({ ...principal, matrixUserId: "@pc_other:example.org" }, base, 101)).toBe(false);
     expect(canAccessRoom({ ...principal, matrixDeviceId: "PC_OTHER" }, base, 101)).toBe(false);
   });
 
@@ -33,5 +37,23 @@ describe("Matrix gateway authorization policy", () => {
     const limited = { groupId: "g1", matrixUserId: "@pc_a:example.org", matrixDeviceId: "PC_D1", activeMember: true, deviceGrant: true, historyAccess: "from_join" as const, joinedAt: 100 };
     expect(filterRoomEvents(events, limited)).toEqual([{ origin_server_ts: 100 }, { origin_server_ts: 101 }]);
     expect(canAccessEvent({ ...limited, historyAccess: "all_history" }, 99)).toBe(true);
+  });
+
+  it("filters sync room sections to the bound group and its history grant", () => {
+    const policy = { groupId: "g1", matrixUserId: "@pc_a:example.org", matrixDeviceId: "PC_D1", activeMember: true, deviceGrant: true, historyAccess: "from_join" as const, joinedAt: 100 };
+    const response = { rooms: { join: { "!g1:example.org": { timeline: { events: [{ origin_server_ts: 99 }, { origin_server_ts: 100 }] } }, "!g2:example.org": { timeline: { events: [{ origin_server_ts: 100 }] } } } } };
+    expect(filterSyncResponse(response, "!g1:example.org", policy).rooms.join).toEqual({ "!g1:example.org": { timeline: { events: [{ origin_server_ts: 100 }] } } });
+  });
+
+  it("limits encrypted key routing maps to identities in the current group", () => {
+    expect(filterMatrixUserMap({ "@group-one:example.org": { PC_1: { ciphertext: "x" } }, "@group-two:example.org": { PC_2: { ciphertext: "y" } } }, new Set(["@group-one:example.org"]))).toEqual({ "@group-one:example.org": { PC_1: { ciphertext: "x" } } });
+  });
+
+  it("only classifies known key-management routes", () => {
+    expect(classifyMatrixRequest("POST", "/_matrix/client/v3/keys/query")).toMatchObject({ kind: "proxy", routeClass: "keys_query" });
+    expect(classifyMatrixRequest("POST", "/_matrix/client/v3/keys/claim")).toMatchObject({ kind: "proxy", routeClass: "keys_claim" });
+    expect(classifyMatrixRequest("GET", "/_matrix/client/v3/keys/unknown").kind).toBe("deny");
+    expect(classifyMatrixRequest("GET", "/_matrix/client/v3/keys/query").kind).toBe("deny");
+    expect(classifyMatrixRequest("POST", "/_matrix/client/v3/account/password").kind).toBe("deny");
   });
 });
