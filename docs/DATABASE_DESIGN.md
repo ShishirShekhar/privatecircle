@@ -15,7 +15,11 @@
 
 ### `devices`
 
-`id PK`, `user_id FK`, `matrix_device_id`, `label`, `verified_at`, `verification_method`, `last_seen_at`, `revoked_at`, `created_at`. Unique `(user_id, matrix_device_id)`. No private keys.
+`id PK`, `user_id FK`, browser `cookie_hash`, `label`, `verified_at`, `verification_method`, `last_seen_at`, `revoked_at`, `created_at`. Browser device identity is independent of Matrix identities. No private keys.
+
+### `group_device_identities`
+
+`id PK`, `group_id FK`, `device_id FK`, `matrix_user_id`, `matrix_device_id`, `status`, `created_at`, `provisioned_at`, `revoked_at`. Unique `(group_id, device_id)` and unique Matrix identity/device tuple. Each row maps one verified browser device to its separate Matrix identity for one group. No Synapse access token or private key is stored in the app database; gateway authentication must use a restricted server-side Matrix service credential and a short-lived, group-scoped client credential.
 
 ### `groups`
 
@@ -62,6 +66,8 @@
 ```mermaid
 erDiagram
   USERS ||--o{ DEVICES : owns
+  DEVICES ||--o{ GROUP_DEVICE_IDENTITIES : maps
+  GROUPS ||--o{ GROUP_DEVICE_IDENTITIES : scopes
   USERS ||--o{ GROUP_MEMBERSHIPS : joins
   GROUPS ||--o{ GROUP_MEMBERSHIPS : has
   GROUPS ||--o{ GROUP_INVITATIONS : issues

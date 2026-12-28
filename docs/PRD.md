@@ -26,7 +26,7 @@ Goals:
 - Sign in using Google OAuth/OIDC only; no PrivateCircle password account.
 - Create/retrieve an application profile with verified Google email, display name, and Google profile photo.
 - An invitation is valid only for the invited verified Google email and expires 24 hours after issue.
-- Support multiple browser devices. Each device has its own Matrix device identity and crypto store.
+- Support multiple browser devices. Each user/group/browser-device tuple has a distinct Matrix user/device identity and isolated crypto store; each group still has one room.
 - Require approval from an existing verified device or recovery-key setup before a new device can receive group keys.
 - Provide device list, rename, revoke, logout, and security alerts.
 - A member who loses all devices and recovery key can rejoin current/future group activity only after owner approval; prior history may be unavailable.

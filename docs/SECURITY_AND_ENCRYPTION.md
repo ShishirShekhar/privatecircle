@@ -10,7 +10,7 @@
 
 ## Critical architecture condition
 
-Stock Matrix room membership is account-level. Room `history_visibility` is room-wide and evaluated for events when sent. A strict per-device/per-group access gate plus selective history requires a custom authorization gateway and controlled encrypted-key sharing. This is a blocking feasibility review. Do not label the product E2EE or ship the daily gate unless direct Synapse access, alternate APIs, stale tokens, sync, history, and to-device key paths are all tested.
+The user selected a separate Matrix user/device identity for each PrivateCircle user, group, and browser device, while preserving one room per group. This isolates membership and opaque Olm to-device traffic to one group/device identity. Room `history_visibility` remains room-wide and evaluated for each event when sent, so the gateway must filter responses using the per-member history grant. This remains a blocking verification gate. Do not label the product E2EE or ship the daily gate unless direct Synapse access, alternate APIs, stale credentials, sync, history, and to-device key paths are all tested.
 
 ## Cryptography proposal
 
@@ -32,16 +32,16 @@ Stock Matrix room membership is account-level. Room `history_visibility` is room
 
 ## Device verification and key lifecycle
 
-1. First device creates Matrix device identity and cross-signing/recovery setup.
+1. First browser device creates one Matrix identity/device per active group and initializes an isolated crypto store for each.
 2. New device is held out of group key delivery until an existing verified device approves it or the user completes recovery-key flow.
-3. Group room key sharing uses Olm to verified devices. Gateway checks device+group daily grant and history authorization on all to-device routes.
+3. Group room key sharing uses Olm within the group's Matrix identity. A device in another group has a separate Matrix user/device and crypto store. Gateway checks the device+group daily grant and history authorization on all routes.
 4. A lost device is revoked and its gateway grants invalidated. Keys already extracted from it cannot be erased.
 5. If all devices/recovery key are lost, user can rejoin current/future group after owner approval, but past sessions may be unavailable.
 
 ## History access
 
 - Owner's required per-member choice is explicit at addition: `from_join` or `all_history`.
-- A `from_join` user may fetch/decrypt only events from after join. `all_history` is a permission to receive all prior encrypted events/keys available to that user.
+- A `from_join` identity may fetch/decrypt only events from after join. An `all_history` identity may receive all prior encrypted events/keys available to that identity. Gateway filtering must enforce event retrieval separately from key availability.
 - Owner may change future authorization. Revocation blocks future retrieval/key release but cannot undo delivered keys, cached events, screenshots, or exports.
 - Matrix standard room history settings do not implement this per-member choice. The custom design must prove event filtering plus selective key release, including session boundaries and encrypted backups. No silent fallback to a room-wide shared-history setting.
 

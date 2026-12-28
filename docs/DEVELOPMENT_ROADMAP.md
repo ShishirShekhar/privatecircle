@@ -1,5 +1,10 @@
 # Development roadmap
 
+## First-release gate
+
+- Add automated test cases for each feature and its authorization, failure, and acceptance behavior as the feature is implemented.
+- Before the first release, establish CI/CD to run lint, typecheck, all test cases, production build, dependency/security checks, and migration validation. Release/deployment actions still require explicit authorization.
+
 ## Phase 0 — Discovery (complete)
 
 Capture user requirements, resolve product questions, inspect repository read-only. No code/dependencies created.

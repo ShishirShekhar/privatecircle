@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowOpaqueToDeviceDelivery, canAccessEvent, canAccessRoom, classifyMatrixRequest, filterRoomEvents } from "../../services/gateway/src/authorization";
+import { canAccessEvent, canAccessRoom, classifyMatrixRequest, filterRoomEvents } from "../../services/gateway/src/authorization";
 
 describe("Matrix gateway authorization policy", () => {
   it("fails closed for admin, search, media, and unknown routes", () => {
@@ -19,22 +19,19 @@ describe("Matrix gateway authorization policy", () => {
   });
 
   it("requires active membership and a current device grant", () => {
-    const principal = { userId: "u1", deviceId: "d1" };
-    const base = { activeMember: true, deviceGrant: true, historyAccess: "from_join" as const, joinedAt: 100 };
+    const principal = { userId: "u1", deviceId: "d1", groupId: "g1", matrixUserId: "@pc_a:example.org", matrixDeviceId: "PC_D1" };
+    const base = { groupId: "g1", matrixUserId: "@pc_a:example.org", matrixDeviceId: "PC_D1", activeMember: true, deviceGrant: true, historyAccess: "from_join" as const, joinedAt: 100 };
     expect(canAccessRoom(principal, base, 101)).toBe(true);
     expect(canAccessRoom(principal, { ...base, deviceGrant: false }, 101)).toBe(false);
     expect(canAccessRoom(principal, { ...base, activeMember: false }, 101)).toBe(false);
+    expect(canAccessRoom({ ...principal, groupId: "g2" }, base, 101)).toBe(false);
+    expect(canAccessRoom({ ...principal, matrixDeviceId: "PC_OTHER" }, base, 101)).toBe(false);
   });
 
   it("filters prior events unless owner granted all history", () => {
     const events = [{ origin_server_ts: 99 }, { origin_server_ts: 100 }, { origin_server_ts: 101 }];
-    const limited = { activeMember: true, deviceGrant: true, historyAccess: "from_join" as const, joinedAt: 100 };
+    const limited = { groupId: "g1", matrixUserId: "@pc_a:example.org", matrixDeviceId: "PC_D1", activeMember: true, deviceGrant: true, historyAccess: "from_join" as const, joinedAt: 100 };
     expect(filterRoomEvents(events, limited)).toEqual([{ origin_server_ts: 100 }, { origin_server_ts: 101 }]);
     expect(canAccessEvent({ ...limited, historyAccess: "all_history" }, 99)).toBe(true);
-  });
-
-  it("holds opaque to-device key messages if any group remains locked", () => {
-    expect(allowOpaqueToDeviceDelivery(1, 2)).toBe(false);
-    expect(allowOpaqueToDeviceDelivery(2, 2)).toBe(true);
   });
 });

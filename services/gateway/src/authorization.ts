@@ -1,4 +1,4 @@
-export type DevicePrincipal = { userId: string; deviceId: string };
+export type DevicePrincipal = { userId: string; deviceId: string; groupId: string; matrixUserId: string; matrixDeviceId: string };
 export type MatrixRequestDecision =
   | { kind: "proxy"; roomId: string | null; requiresRoomGrant: boolean; routeClass: string }
   | { kind: "deny"; status: 403 | 404; reason: string };
@@ -35,10 +35,14 @@ export function classifyMatrixRequest(method: string, pathname: string): MatrixR
   return { kind: "deny", status: 403, reason: "route_not_allowlisted" };
 }
 
-export type RoomPolicy = { activeMember: boolean; deviceGrant: boolean; historyAccess: "from_join" | "all_history"; joinedAt: number };
+export type RoomPolicy = { groupId: string; matrixUserId: string; matrixDeviceId: string; activeMember: boolean; deviceGrant: boolean; historyAccess: "from_join" | "all_history"; joinedAt: number };
 
 export function canAccessRoom(principal: DevicePrincipal, policy: RoomPolicy | null, now: number): boolean {
-  return Boolean(principal.userId && principal.deviceId && policy?.activeMember && policy.deviceGrant && policy.joinedAt <= now);
+  return Boolean(
+    principal.userId && principal.deviceId && principal.groupId && principal.matrixUserId && principal.matrixDeviceId &&
+    policy?.activeMember && policy.deviceGrant && policy.joinedAt <= now &&
+    principal.groupId === policy.groupId && principal.matrixUserId === policy.matrixUserId && principal.matrixDeviceId === policy.matrixDeviceId,
+  );
 }
 
 export function canAccessEvent(policy: RoomPolicy, eventTimestamp: number): boolean {
@@ -50,13 +54,4 @@ export function canAccessEvent(policy: RoomPolicy, eventTimestamp: number): bool
 export function filterRoomEvents<T extends { origin_server_ts?: number }>(events: T[], policy: RoomPolicy): T[] {
   if (policy.historyAccess === "all_history") return events;
   return events.filter((event) => typeof event.origin_server_ts === "number" && canAccessEvent(policy, event.origin_server_ts));
-}
-
-/**
- * E2EE caveat: to-device payloads are Olm-encrypted, so a gateway cannot inspect the
- * enclosed room_id. The only safe default is to hold these messages until the client
- * crypto policy or a stronger per-group identity model can isolate the target session.
- */
-export function allowOpaqueToDeviceDelivery(unlockedGroupCount: number, activeGroupCount: number) {
-  return activeGroupCount > 0 && unlockedGroupCount === activeGroupCount;
 }

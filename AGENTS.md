@@ -24,6 +24,8 @@ Follow this sequence without skipping phases:
 - Never assume user approval.
 - Do not skip security reviews or testing.
 - Keep documentation synchronized with approved requirements.
+- Create automated test cases for every new feature, including its acceptance behavior, authorization boundaries, and relevant failure cases. Update regression tests when behavior changes.
+- Add the project's CI/CD pipeline when the first release is ready; it must run the required quality, test, build, and security checks before release steps.
 
 ## Branch and merge workflow
 

@@ -35,7 +35,7 @@ export const sessions = pgTable("sessions", {
 export const devices = pgTable("devices", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  matrixDeviceId: text("matrix_device_id").notNull(),
+  platformDeviceId: text("platform_device_id").notNull(),
   cookieHash: text("cookie_hash").unique(),
   label: text("label").notNull(),
   verifiedAt: timestamp("verified_at", { withTimezone: true }),
@@ -43,7 +43,7 @@ export const devices = pgTable("devices", {
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [uniqueIndex("devices_user_matrix_uq").on(table.userId, table.matrixDeviceId)]);
+}, (table) => [uniqueIndex("devices_user_platform_id_uq").on(table.userId, table.platformDeviceId)]);
 
 export const groups = pgTable("groups", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -62,6 +62,22 @@ export const groups = pgTable("groups", {
   restoreUntil: timestamp("restore_until", { withTimezone: true }),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 }, (table) => [index("groups_lifecycle_idx").on(table.status, table.scheduledDeletionAt)]);
+
+export const groupDeviceIdentities = pgTable("group_device_identities", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
+  deviceId: uuid("device_id").notNull().references(() => devices.id, { onDelete: "cascade" }),
+  matrixUserId: text("matrix_user_id").notNull(),
+  matrixDeviceId: text("matrix_device_id").notNull(),
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  provisionedAt: timestamp("provisioned_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, (table) => [
+  uniqueIndex("group_device_identity_group_device_uq").on(table.groupId, table.deviceId),
+  uniqueIndex("group_device_identity_matrix_device_uq").on(table.matrixUserId, table.matrixDeviceId),
+  index("group_device_identity_device_status_idx").on(table.deviceId, table.status),
+]);
 
 export const groupMemberships = pgTable("group_memberships", {
   id: uuid("id").defaultRandom().primaryKey(),
