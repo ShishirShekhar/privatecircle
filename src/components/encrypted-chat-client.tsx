@@ -40,6 +40,7 @@ export function EncryptedChatClient({
   const [crossSigningNote, setCrossSigningNote] = useState<"idle" | "ready" | "uia_required" | "failed">("idle");
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
   const [settingUpRecovery, setSettingUpRecovery] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,7 +102,7 @@ export function EncryptedChatClient({
       clientRef.current = null;
       stopClientSafely(activeClient);
     };
-  }, [connection]);
+  }, [connection, retryCount]);
 
   async function handleSend(event: React.FormEvent) {
     event.preventDefault();
@@ -178,7 +179,16 @@ export function EncryptedChatClient({
         </button>
       </section>
 
-      {error && <p role="alert" className="form-error" style={{ margin: 0 }}>{error}</p>}
+      {error && (
+        <div role="alert" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <p className="form-error" style={{ margin: 0 }}>{error}</p>
+          {phase === "error" && (
+            <button className="button secondary" type="button" onClick={() => setRetryCount((n) => n + 1)} style={{ padding: "6px 12px", fontSize: 12 }}>
+              Retry connection
+            </button>
+          )}
+        </div>
+      )}
 
       {phase === "ready" && (
         <section className="feature" style={{ display: "flex", gap: 10, flexWrap: "wrap", padding: 14 }}>

@@ -25,26 +25,61 @@ export type CryptoHealth = {
   keyBackupActive: boolean;
 };
 
+const activeClientLocks = new Map<string, Promise<void>>();
+
+/** Fast preflight check so a stopped gateway fails immediately instead of hanging inside WASM init. */
+export async function checkGatewayHealth(gatewayOrigin: string, timeoutMs = 4_000): Promise<void> {
+  const url = new URL("/healthz", gatewayOrigin).toString();
+  let response: Response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
+  } catch {
+    throw new Error(`Matrix authorization gateway is unreachable at ${gatewayOrigin}. Start it with: npm run gateway:dev`);
+  }
+  if (!response.ok) {
+    throw new Error(`Matrix authorization gateway health check failed (HTTP ${response.status}).`);
+  }
+}
+
 /**
  * Creates a browser MatrixClient bound strictly to the PrivateCircle authorization gateway
  * and initializes Rust/WASM crypto in an isolated per-(group, device) IndexedDB store.
+ * Serializes initialization per store prefix so React Strict Mode double-mounts cannot race.
  */
 export async function createEncryptedGroupClient(params: MatrixConnectionParams): Promise<MatrixClient> {
-  const sdk = await import("matrix-js-sdk");
-  const client = sdk.createClient({
-    baseUrl: params.gatewayOrigin,
-    accessToken: params.gatewayCredential,
-    userId: params.matrixUserId,
-    deviceId: params.matrixDeviceId,
-    useAuthorizationHeader: true,
-  });
+  const prefix = cryptoDatabasePrefixFor(params.groupId, params.deviceId);
+  const previous = activeClientLocks.get(prefix);
+  if (previous) await previous.catch(() => undefined);
 
-  await client.initRustCrypto({
-    useIndexedDB: true,
-    cryptoDatabasePrefix: cryptoDatabasePrefixFor(params.groupId, params.deviceId),
-  });
+  let releaseLock!: () => void;
+  activeClientLocks.set(
+    prefix,
+    new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    }),
+  );
 
-  return client;
+  try {
+    await checkGatewayHealth(params.gatewayOrigin);
+    const sdk = await import("matrix-js-sdk");
+    const client = sdk.createClient({
+      baseUrl: params.gatewayOrigin,
+      accessToken: params.gatewayCredential,
+      userId: params.matrixUserId,
+      deviceId: params.matrixDeviceId,
+      useAuthorizationHeader: true,
+    });
+
+    await client.initRustCrypto({
+      useIndexedDB: true,
+      cryptoDatabasePrefix: prefix,
+    });
+
+    return client;
+  } finally {
+    releaseLock();
+    activeClientLocks.delete(prefix);
+  }
 }
 
 export async function inspectCryptoHealth(client: MatrixClient, roomId: string): Promise<CryptoHealth> {

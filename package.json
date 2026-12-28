@@ -17,7 +17,7 @@
     "matrix:setup": "tsx scripts/setup-local-synapse.ts",
     "matrix:bootstrap-admin": "tsx scripts/setup-local-synapse.ts --bootstrap-admin",
     "dev:outbox": "tsx scripts/show-local-outbox.ts",
-    "gateway:dev": "tsx services/gateway/src/index.ts",
+    "gateway:dev": "tsx --env-file=.env.local services/gateway/src/index.ts",
     "gateway:typecheck": "tsc --noEmit -p services/gateway/tsconfig.json",
     "test:integration": "RUN_LOCAL_INTEGRATION=1 vitest run src/lib/synapse-integration.test.ts src/lib/megolm-history-gate.test.ts"
   },
