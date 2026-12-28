@@ -39,6 +39,8 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - The current gateway work is only a policy classifier/unit-test prototype. It is not an HTTP proxy and does not prove end-to-end enforcement.
 - The prototype fails closed for client membership operations and blocks opaque to-device delivery unless all active groups are unlocked. This is safe but may make multi-group use unusable; a per-device/per-group crypto identity or client key-sharing design still needs feasibility work.
 - The app can render landing/dashboard/create-group routes. Google sign-in remains inactive without configured Google credentials; DB-backed flows need a running PostgreSQL instance and migrations.
+- Added durable revocable app sessions, Google OIDC state/nonce/PKCE validation, same-origin write checks, daily credential generation/Argon2id verifier utilities, timezone-aware calendar windows, and persistent group-creation rate buckets.
+- Generated the initial and follow-up PostgreSQL migrations. Migration execution is pending because Docker Desktop's daemon is unavailable in this environment.
 - Google credentials and deployment provider credentials are not present; integration structure can be implemented, but live OAuth/provider verification will need supplied credentials.
 - Exact free-tier provider remains unselected; no external resources created.
 
@@ -47,7 +49,9 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - `npm run typecheck` — passed.
 - `npm test` — passed, 1 file / 6 tests.
 - `npm run lint` — passed.
-- `npm run build` — passed before dashboard/group routes were added; rerun after the next integration slice.
+- `npm run build` — passed after current web/auth/groups routes and schema changes.
+- `npm audit` — passed with zero vulnerabilities after pinning the vulnerable transitive esbuild dependency.
+- `npm run db:generate` — passed; generated schema migration files. `npm run db:migrate` — not run; local Docker daemon is unavailable.
 - No Synapse, PostgreSQL, Google OAuth, email, Matrix crypto, gateway proxy, or backup integration has been verified end-to-end.
 
 ## Blocking risks and decisions

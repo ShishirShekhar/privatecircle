@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
 import { groupMemberships, groups } from "@/lib/db/schema";
+import { hasSameOrigin } from "@/lib/http";
+import { consumeLimit, privacyHash } from "@/lib/rate-limit";
 import { getSession } from "@/lib/session";
 
 const inputSchema = z.object({
@@ -16,8 +18,13 @@ function validTimezone(value: string) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!hasSameOrigin(request)) return NextResponse.json({ error: "Request origin was not accepted." }, { status: 403 });
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Sign in to create a group." }, { status: 401 });
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const userAllowed = await consumeLimit(`group-create:user:${session.userId}`, 5, 24 * 60 * 60 * 1000);
+  const ipAllowed = await consumeLimit(`group-create:ip:${privacyHash(ip)}`, 20, 60 * 60 * 1000);
+  if (!userAllowed || !ipAllowed) return NextResponse.json({ error: "Too many group creation attempts. Try again later." }, { status: 429, headers: { "retry-after": "3600" } });
   const body = await request.json().catch(() => null);
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success || !validTimezone(parsed.data?.timezone ?? "")) return NextResponse.json({ error: "Check the group details and timezone." }, { status: 400 });

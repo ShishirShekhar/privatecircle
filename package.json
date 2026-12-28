@@ -12,11 +12,14 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
     "gateway:dev": "tsx services/gateway/src/index.ts",
     "gateway:typecheck": "tsc --noEmit -p services/gateway/tsconfig.json"
   },
   "dependencies": {
     "@fastify/rate-limit": "^10.3.0",
+    "@js-temporal/polyfill": "^0.5.1",
     "@tailwindcss/postcss": "^4.1.18",
     "argon2": "^0.44.0",
     "drizzle-orm": "^0.45.4",
@@ -35,6 +38,7 @@
     "@types/pg": "^8.15.6",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^9.39.2",
     "eslint-config-next": "16.5.3",
     "tsx": "^4.21.0",
@@ -44,5 +48,8 @@
   "allowScripts": {
     "argon2@0.44.0": true,
     "esbuild@0.28.2": true
+  },
+  "overrides": {
+    "esbuild": "0.28.2"
   }
 }

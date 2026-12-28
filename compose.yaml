@@ -1,0 +1,20 @@
+services:
+  app-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: privatecircle
+      POSTGRES_USER: privatecircle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-privatecircle-local-only}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - privatecircle-app-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U privatecircle -d privatecircle"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  privatecircle-app-db:

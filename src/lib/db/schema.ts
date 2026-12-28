@@ -1,4 +1,4 @@
-import { boolean, index, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const userStatus = pgEnum("user_status", ["active", "deletion_pending", "deleted"]);
 export const memberRole = pgEnum("member_role", ["owner", "admin", "member"]);
@@ -20,6 +20,16 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 }, (table) => [uniqueIndex("users_email_normalized_uq").on(table.emailNormalized)]);
+
+export const sessions = pgTable("sessions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tokenId: text("token_id").notNull().unique(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("sessions_user_expiry_idx").on(table.userId, table.expiresAt)]);
 
 export const devices = pgTable("devices", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -71,6 +81,7 @@ export const dailyCredentials = pgTable("daily_group_credentials", {
   validFrom: timestamp("valid_from", { withTimezone: true }).notNull(),
   validUntil: timestamp("valid_until", { withTimezone: true }).notNull(),
   verifier: text("verifier").notNull(),
+  fingerprint: text("fingerprint").notNull().unique(),
   status: text("status").notNull().default("scheduled"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [uniqueIndex("daily_credentials_group_date_uq").on(table.groupId, table.localDate)]);
@@ -95,6 +106,31 @@ export const invitations = pgTable("group_invitations", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
+});
+
+export const emailDeliveries = pgTable("email_deliveries", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  kind: text("kind").notNull(),
+  groupId: uuid("group_id").references(() => groups.id, { onDelete: "set null" }),
+  recipientUserId: uuid("recipient_user_id").references(() => users.id, { onDelete: "set null" }),
+  recipientEmail: text("recipient_email").notNull(),
+  dedupeKey: text("dedupe_key").notNull().unique(),
+  status: deliveryStatus("status").notNull().default("pending"),
+  providerMessageId: text("provider_message_id"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  lastErrorCode: text("last_error_code"),
+  encryptedPayload: text("encrypted_payload"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+}, (table) => [index("email_delivery_retry_idx").on(table.status, table.nextAttemptAt)]);
+
+export const rateLimitBuckets = pgTable("rate_limit_buckets", {
+  bucketKey: text("bucket_key").primaryKey(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+  count: integer("count").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const auditEvents = pgTable("security_audit_events", {
