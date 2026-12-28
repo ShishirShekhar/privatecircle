@@ -3,10 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { EncryptedChatClient } from "@/components/encrypted-chat-client";
+import type { MatrixConnectionParams } from "@/lib/matrix-browser-client";
 
 type Props = {
   groupId: string;
   role: string;
+  gatewayOrigin: string;
   deviceStatus: "unregistered" | "pending_verification" | "verified" | "revoked";
   identityReady: boolean;
   roomReady: boolean;
@@ -23,6 +26,7 @@ export function GroupSetupPanel(props: Props) {
   const [notice, setNotice] = useState("");
   const [code, setCode] = useState("");
   const [unlockedUntil, setUnlockedUntil] = useState<string | null>(props.accessStatus === "valid" ? props.validUntil : null);
+  const [connection, setConnection] = useState<MatrixConnectionParams | null>(null);
 
   async function provisionGroup() {
     setBusy(true);
@@ -34,7 +38,7 @@ export function GroupSetupPanel(props: Props) {
       if (!res.ok) throw new Error(data.error ?? "Could not provision Matrix access.");
       setNotice(
         data.roomReady
-          ? "Matrix room and device identity are ready. Enter today's group code below to authorize this device."
+          ? "Matrix room and device identity are ready. Enter today's group code below to unlock encrypted chat."
           : "Your device Matrix identity is ready. Waiting for the group owner to initialize the encrypted room.",
       );
       router.refresh();
@@ -56,11 +60,28 @@ export function GroupSetupPanel(props: Props) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ code }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; validUntil?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        validUntil?: string;
+        deviceId?: string;
+        matrixRoomId?: string;
+        gatewayCredential?: string;
+        matrixIdentity?: { userId: string; deviceId: string };
+      };
       if (!res.ok) throw new Error(data.error ?? "Daily code validation failed.");
       setCode("");
       setUnlockedUntil(data.validUntil ?? props.validUntil);
-      setNotice("Daily access granted for this device. Chat remains closed until browser-side Matrix E2EE is connected.");
+      if (data.gatewayCredential && data.matrixRoomId && data.deviceId && data.matrixIdentity) {
+        setConnection({
+          gatewayOrigin: props.gatewayOrigin,
+          gatewayCredential: data.gatewayCredential,
+          groupId: props.groupId,
+          deviceId: data.deviceId,
+          matrixRoomId: data.matrixRoomId,
+          matrixUserId: data.matrixIdentity.userId,
+          matrixDeviceId: data.matrixIdentity.deviceId,
+        });
+      }
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Daily code validation failed.");
@@ -69,15 +90,27 @@ export function GroupSetupPanel(props: Props) {
     }
   }
 
+  if (connection) {
+    return (
+      <EncryptedChatClient
+        connection={connection}
+        onLock={() => {
+          setConnection(null);
+          setNotice("Chat locked and in-memory gateway credential cleared.");
+        }}
+      />
+    );
+  }
+
   const canProvision = props.deviceStatus === "verified" && (!props.identityReady || (!props.roomReady && props.role === "owner"));
-  const canEnterCode = props.deviceStatus === "verified" && props.identityReady && props.roomReady && props.dailyCodeReady && !unlockedUntil;
+  const canEnterCode = props.deviceStatus === "verified" && props.identityReady && props.roomReady && props.dailyCodeReady;
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <section className="status-callout" style={{ margin: 0 }}>
         <strong>
           {unlockedUntil
-            ? "Daily access verified — client chat setup pending."
+            ? "Enter today's code to open this browser's live encrypted session."
             : props.deviceStatus !== "verified"
               ? "Device verification required."
               : !props.identityReady || !props.roomReady
@@ -86,7 +119,7 @@ export function GroupSetupPanel(props: Props) {
         </strong>
         <br />
         {unlockedUntil
-          ? `This device is authorized until ${new Date(unlockedUntil).toLocaleString()}. Chat access stays closed until browser-side matrix-js-sdk encryption and cross-signing are connected.`
+          ? `This device holds an active grant until ${new Date(unlockedUntil).toLocaleString()}. Gateway credentials stay in memory only, so re-enter today's code to start the live Matrix E2EE session.`
           : props.deviceStatus !== "verified"
             ? "Register and verify this browser device before provisioning Matrix access or entering today's group code."
             : !props.identityReady || !props.roomReady
@@ -128,7 +161,7 @@ export function GroupSetupPanel(props: Props) {
             />
           </label>
           <button className="button form-submit" disabled={busy}>
-            {busy ? "Checking…" : "Unlock today's access"}
+            {busy ? "Checking…" : unlockedUntil ? "Start encrypted chat" : "Unlock today's access"}
           </button>
         </form>
       )}

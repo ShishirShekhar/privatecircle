@@ -50,9 +50,13 @@ describe("Matrix gateway authorization policy", () => {
     expect(filterMatrixUserMap({ "@group-one:example.org": { PC_1: { ciphertext: "x" } }, "@group-two:example.org": { PC_2: { ciphertext: "y" } } }, new Set(["@group-one:example.org"]))).toEqual({ "@group-one:example.org": { PC_1: { ciphertext: "x" } } });
   });
 
-  it("only classifies known key-management routes", () => {
+  it("only classifies known key-management and SDK bootstrap routes", () => {
     expect(classifyMatrixRequest("POST", "/_matrix/client/v3/keys/query")).toMatchObject({ kind: "proxy", routeClass: "keys_query" });
     expect(classifyMatrixRequest("POST", "/_matrix/client/v3/keys/claim")).toMatchObject({ kind: "proxy", routeClass: "keys_claim" });
+    expect(classifyMatrixRequest("POST", "/_matrix/client/v3/keys/signatures/upload")).toMatchObject({ kind: "proxy", routeClass: "own_identity_crypto" });
+    expect(classifyMatrixRequest("POST", "/_matrix/client/v3/user/%40pc_a%3Alocalhost/filter")).toMatchObject({ kind: "proxy", routeClass: "account" });
+    expect(classifyMatrixRequest("GET", "/_matrix/client/v3/pushrules/")).toMatchObject({ kind: "proxy", routeClass: "account" });
+    expect(classifyMatrixRequest("PUT", "/_matrix/client/v3/pushrules/global/override/1")).toMatchObject({ kind: "deny", reason: "pushrules_are_read_only" });
     expect(classifyMatrixRequest("GET", "/_matrix/client/v3/keys/unknown").kind).toBe("deny");
     expect(classifyMatrixRequest("GET", "/_matrix/client/v3/keys/query").kind).toBe("deny");
     expect(classifyMatrixRequest("POST", "/_matrix/client/v3/account/password").kind).toBe("deny");

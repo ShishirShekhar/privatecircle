@@ -47,7 +47,7 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - Device registration creates a pending device record and sets an HttpOnly cookie. Added `src/lib/device-auth.ts`, `GET /api/v1/me/devices`, `POST /api/v1/me/devices/[deviceId]/verify`, `DELETE /api/v1/me/devices/[deviceId]`, and `/devices` UI: a user's very first device can complete initial onboarding verification (serialized per user row lock), while subsequent devices require approval from an already verified device (no self-approval). Revoking a device invalidates its active grants, clears encrypted device identity tokens, and best-effort deletes matching Synapse devices. Browser-side `matrix-js-sdk` cross-signing and recovery-key flows are not yet connected.
 - Added `POST /api/v1/groups/[groupId]/provision` and `GET /api/v1/groups/[groupId]/daily-access/status`, and wired real device/identity/room/daily-code state into `/dashboard` and `/groups/[groupId]`. Verified owners can initialize the encrypted room and device identity, and verified members with a ready room can submit the daily code; chat remains honestly closed until browser-side Matrix E2EE is connected.
 - Owner email delivery is attempted during group creation. Failed/missing-provider delivery remains encrypted in the outbox; no retry worker or daily credential rotation job exists.
-- The Matrix SDK is installed but not connected. Synapse room/user/device provisioning, key-sharing, and chat are not implemented. The gateway proxy remains a prototype and is not connected to the running local homeserver.
+- Added browser-side `matrix-js-sdk` 45.4.0 Rust/WASM client (`src/lib/matrix-browser-client.ts`), isolated store/timeline helpers (`src/lib/matrix-browser-utils.ts`), and encrypted chat UI (`src/components/encrypted-chat-client.tsx`), wired into `/groups/[groupId]` after daily-code validation. Uses an isolated per-`(group, device)` IndexedDB crypto store prefix, keeps the scoped gateway credential in memory only, verifies `isEncryptionEnabledInRoom` before sending, and provides recovery-key/backup bootstrap plus honest cross-signing UIA reporting. Also added gateway allowlist entries for `keys/signatures/upload`, `filter`, and read-only `pushrules`. Full browser SDK live verification and cross-signing UIA handling are next.
 - The app can render landing/dashboard/create-group routes. Google sign-in remains inactive without configured Google credentials; DB-backed flows need a running PostgreSQL instance and migrations.
 - Added durable revocable app sessions, Google OIDC state/nonce/PKCE validation, same-origin write checks, daily credential generation/Argon2id verifier utilities, timezone-aware calendar windows, and persistent group-creation rate buckets.
 - Generated PostgreSQL migrations 0000–0006 and applied them to the local Compose database.
@@ -66,9 +66,9 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 ## Verification evidence
 
 - `npm run typecheck` — passed on 2026-12-28 after adding device management, provisioning, and daily-access status APIs/UI.
-- `npm test` — passed, 8 files / 38 tests (1 live integration file skipped when `RUN_LOCAL_INTEGRATION` is unset), on 2026-12-28.
+- `npm test` — passed, 9 files / 40 tests (1 live integration file skipped when `RUN_LOCAL_INTEGRATION` is unset), on 2026-12-28.
 - `npm run lint` — passed on 2026-12-28.
-- `npm run build` — passed on 2026-12-28; generated routes include `/devices`, device list/verify/revoke APIs, group provisioning, and daily-access status.
+- `npm run build` — passed on 2026-12-28; Turbopack compiled `matrix-js-sdk` 45.4.0 + `@matrix-org/matrix-sdk-crypto-wasm` 19.3.1 cleanly and generated `/devices`, group provisioning, and daily-access status routes.
 - `npm audit` — passed with zero vulnerabilities on 2026-12-28.
 - `npm run db:generate` — passed with no schema changes after migration 0006 was generated. `npm run db:migrate` — passed against the local PostgreSQL 17 Compose service after aligning the local URL with the service password.
 - `npm run gateway:typecheck` — passed on 2026-12-28 for the scoped Fastify proxy.

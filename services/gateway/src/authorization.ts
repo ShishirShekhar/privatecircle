@@ -39,9 +39,12 @@ export function classifyMatrixRequest(method: string, pathname: string): MatrixR
     const action = segments[keysIndex + 1];
     if (["query", "claim"].includes(action)) return verb === "POST" ? { kind: "proxy", roomId: null, requiresRoomGrant: false, routeClass: `keys_${action}` } : { kind: "deny", status: 403, reason: "invalid_key_query_method" };
     if (action === "upload" || action === "device_signing") return verb === "POST" ? { kind: "proxy", roomId: null, requiresRoomGrant: false, routeClass: "own_identity_crypto" } : { kind: "deny", status: 403, reason: "invalid_key_upload_method" };
+    if (action === "signatures" && segments[keysIndex + 2] === "upload") return verb === "POST" ? { kind: "proxy", roomId: null, requiresRoomGrant: false, routeClass: "own_identity_crypto" } : { kind: "deny", status: 403, reason: "invalid_key_upload_method" };
     if (action === "backup") return ["GET", "POST", "PUT", "DELETE"].includes(verb) ? { kind: "proxy", roomId: null, requiresRoomGrant: false, routeClass: "own_identity_crypto" } : { kind: "deny", status: 403, reason: "invalid_key_backup_method" };
     return { kind: "deny", status: 403, reason: "device_crypto_route_not_allowlisted" };
   }
+  if (segments.includes("filter")) return ["GET", "POST"].includes(verb) ? { kind: "proxy", roomId: null, requiresRoomGrant: false, routeClass: "account" } : { kind: "deny", status: 403, reason: "invalid_filter_method" };
+  if (segments.includes("pushrules")) return verb === "GET" ? { kind: "proxy", roomId: null, requiresRoomGrant: false, routeClass: "account" } : { kind: "deny", status: 403, reason: "pushrules_are_read_only" };
   if (segments.includes("devices")) return verb === "GET" ? { kind: "proxy", roomId: null, requiresRoomGrant: false, routeClass: "devices" } : { kind: "deny", status: 403, reason: "device_management_is_app_managed" };
   if (segments.includes("presence")) return ["GET", "PUT"].includes(verb) ? { kind: "proxy", roomId: null, requiresRoomGrant: false, routeClass: "presence" } : { kind: "deny", status: 403, reason: "invalid_presence_method" };
   if (segments.includes("profile")) return verb === "GET" ? { kind: "proxy", roomId: null, requiresRoomGrant: false, routeClass: "account" } : { kind: "deny", status: 403, reason: "profile_is_app_managed" };

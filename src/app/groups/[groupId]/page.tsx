@@ -7,6 +7,7 @@ import { GroupSetupPanel } from "@/components/group-setup-panel";
 import { getDb } from "@/lib/db";
 import { dailyCredentials, deviceGroupGrants, groupDeviceIdentities, groupMemberIdentities, groupMemberships, groups } from "@/lib/db/schema";
 import { DEVICE_COOKIE_NAME, deriveDeviceStatus, deriveGroupGateStatus, getCurrentDevice } from "@/lib/device-auth";
+import { env } from "@/lib/env";
 import { getSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -82,6 +83,7 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
     <GroupSetupPanel
       groupId={groupId}
       role={row.role}
+      gatewayOrigin={env.GATEWAY_PUBLIC_ORIGIN}
       deviceStatus={deviceStatus}
       identityReady={identityReady}
       roomReady={roomReady}
