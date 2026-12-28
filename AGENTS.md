@@ -30,6 +30,7 @@ Follow this sequence without skipping phases:
 ## Branch and merge workflow
 
 - Implement each feature or issue on a purpose-specific branch created from the latest `main`.
+- Commit and push each verified change set to the active feature branch.
 - When a feature is complete, its required checks pass, and its documentation and implementation status are current, merge that branch into `main` using the repository's pull request workflow.
 - After a successful merge, delete the completed feature branch. Keep branches for unfinished or blocked work open; do not merge or delete them as if complete.
 - Record the branch, commit, merge, and remaining blockers in `docs/IMPLEMENTATION_STATUS.md`.
