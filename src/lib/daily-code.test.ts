@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dailyWindow, generateDailyCode } from "@/lib/daily-code";
+import { dailyWindow, generateDailyCode, hashDailyCode, verifyDailyCode } from "@/lib/daily-code";
 
 describe("daily group code utilities", () => {
   it("generates a grouped 16-symbol Base32 code", () => {
@@ -18,5 +18,11 @@ describe("daily group code utilities", () => {
     const window = dailyWindow(new Date("2026-03-08T12:00:00.000Z"), "America/New_York");
     expect(window.localDate).toBe("2026-03-08");
     expect(window.validUntil.getTime() - window.validFrom.getTime()).toBe(23 * 60 * 60 * 1000);
+  });
+
+  it("verifies a normalized code using Argon2id", async () => {
+    const verifier = await hashDailyCode("ABCD-EFGH-JKLM-NPQR");
+    expect(await verifyDailyCode(verifier, "abcd efgh jklm npqr".replaceAll(" ", "-"))).toBe(true);
+    expect(await verifyDailyCode(verifier, "ABCD-EFGH-JKLM-NPQS")).toBe(false);
   });
 });

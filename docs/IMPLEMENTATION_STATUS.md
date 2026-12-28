@@ -27,20 +27,24 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - Verified registry versions for Next.js 16.5.3, matrix-js-sdk 45.4.0, React 19.3.1, Drizzle ORM 0.45.4, openid-client 6.9.1, and Fastify 5.12.10. Dependencies are installed; `npm audit` currently reports zero vulnerabilities.
 - Installed the web/crypto/database/gateway dependencies and approved npm lifecycle scripts only for `argon2` and `esbuild`; npm reported zero vulnerabilities at install time.
 - Added Next.js landing, session/OIDC callback structure, dashboard, group creation UI/API, initial Drizzle schema, `.env.example`, and a pure Matrix gateway authorization policy module.
-- Added six gateway-policy tests. They pass; lint, typecheck, and production build passed after cleanup.
+- Added gateway-policy, timezone, and Argon2id tests. Ten tests pass; lint, typecheck, and production build passed after cleanup.
 
-## Remaining before implementation approval
+## Remaining work
 
 1. Validate a per-device, per-group Matrix gateway on every required API path.
 2. Validate selective history/key release and E2EE behavior.
-3. Build the approved application and automation in roadmap order.
-4. Run implementation and security tests; update docs and this ledger with evidence.
+3. Complete device approval/recovery, invitations, lifecycle jobs, email retries, room provisioning, and messaging.
+4. Run integration, security, and recovery tests; update docs and this ledger with evidence.
 5. Do not deploy or spend money without separate authorization.
 
 ## Current work
 
 - The current gateway work is only a policy classifier/unit-test prototype. It is not an HTTP proxy and does not prove end-to-end enforcement.
 - The prototype fails closed for client membership operations and blocks opaque to-device delivery unless all active groups are unlocked. This is safe but may make multi-group use unusable; a per-device/per-group crypto identity or client key-sharing design still needs feasibility work.
+- Daily credential creation generates a per-group/date code, stores an Argon2id verifier and keyed fingerprint, and queues the code only in an AES-256-GCM encrypted outbox for owner email. The validation API checks active membership, current credential, and a verified device cookie, then records a device/group grant. It does not enforce access to Matrix traffic.
+- Device registration creates a pending device record and sets an HttpOnly cookie. No device approval/recovery flow exists yet, so daily validation denies pending devices. Cookie lookup is scoped to the signed-in account and excludes revoked devices.
+- Owner email delivery is attempted during group creation. Failed/missing-provider delivery remains encrypted in the outbox; no retry worker or daily credential rotation job exists.
+- The Matrix SDK is installed but not connected. No Synapse room, Matrix user/device, gateway proxy, key-sharing, or chat path is implemented.
 - The app can render landing/dashboard/create-group routes. Google sign-in remains inactive without configured Google credentials; DB-backed flows need a running PostgreSQL instance and migrations.
 - Added durable revocable app sessions, Google OIDC state/nonce/PKCE validation, same-origin write checks, daily credential generation/Argon2id verifier utilities, timezone-aware calendar windows, and persistent group-creation rate buckets.
 - Generated the initial and follow-up PostgreSQL migrations. Migration execution is pending because Docker Desktop's daemon is unavailable in this environment.
@@ -50,11 +54,11 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 
 ## Verification evidence
 
-- `npm run typecheck` — passed.
-- `npm test` — passed, 1 file / 6 tests.
-- `npm run lint` — passed.
-- `npm run build` — passed after current web/auth/groups routes and schema changes.
-- `npm audit` — passed with zero vulnerabilities after pinning the vulnerable transitive esbuild dependency.
+- `npm run typecheck` — passed on 2026-12-28.
+- `npm test` — passed, 2 files / 10 tests, on 2026-12-28.
+- `npm run lint` — passed on 2026-12-28.
+- `npm run build` — passed on 2026-12-28; generated routes include device registration and daily access validation.
+- `npm audit` — passed with zero vulnerabilities on 2026-12-28.
 - `npm run db:generate` — passed; generated schema migration files. `npm run db:migrate` — not run; local Docker daemon is unavailable.
 - No Synapse, PostgreSQL, Google OAuth, email, Matrix crypto, gateway proxy, or backup integration has been verified end-to-end.
 

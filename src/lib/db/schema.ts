@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const userStatus = pgEnum("user_status", ["active", "deletion_pending", "deleted"]);
@@ -35,6 +36,7 @@ export const devices = pgTable("devices", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   matrixDeviceId: text("matrix_device_id").notNull(),
+  cookieHash: text("cookie_hash").unique(),
   label: text("label").notNull(),
   verifiedAt: timestamp("verified_at", { withTimezone: true }),
   verificationMethod: text("verification_method"),
@@ -71,7 +73,7 @@ export const groupMemberships = pgTable("group_memberships", {
   joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
   removedAt: timestamp("removed_at", { withTimezone: true }),
   invitedByUserId: uuid("invited_by_user_id").references(() => users.id, { onDelete: "set null" }),
-}, (table) => [uniqueIndex("group_memberships_group_user_uq").on(table.groupId, table.userId), index("group_memberships_user_status_idx").on(table.userId, table.status)]);
+}, (table) => [uniqueIndex("group_memberships_active_group_user_uq").on(table.groupId, table.userId).where(sql`${table.status} = 'active'`), index("group_memberships_user_status_idx").on(table.userId, table.status)]);
 
 export const dailyCredentials = pgTable("daily_group_credentials", {
   id: uuid("id").defaultRandom().primaryKey(),
