@@ -10,7 +10,7 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 
 ## Current phase
 
-**Phase 1 — Documentation review draft.** Discovery answers have been captured and a documentation package drafted. The user is reviewing the package. Implementation is not authorized. Do not create application code, install dependencies, scaffold frameworks, or deploy until the user gives the exact instruction `APPROVE IMPLEMENTATION` after documentation review and revision.
+**Phase 4 — Implementation (approved).** The user gave the exact instruction `APPROVE IMPLEMENTATION`. Work is on `codex/feature-auth-groups`, pushed to the configured GitHub origin; draft PR #1 targets `main`. Keep the Matrix gateway/E2EE feasibility gate open. Do not deploy or incur paid costs.
 
 ## Completed
 
@@ -20,22 +20,41 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - Drafted `README.md` and the PRD, architecture, database, API, security/encryption, threat model, UI/UX, lifecycle, testing, infrastructure, roadmap, decisions, and documentation index.
 - Identified strict per-device/per-group Matrix authorization and selective room history as blocking feasibility/security gates.
 - Added the requested progress ledger.
-- No application code, dependencies, tests, migrations, Docker configuration, or deployment were created.
+- Created and pushed the initial documentation commit `c2352d3`; created remote `main` from that baseline.
+- Created and pushed `codex/privatecircle-implementation` and `codex/feature-auth-groups`; feature branch has commits through `2613eff`.
+- Verified registry versions for Next.js 16.5.3, matrix-js-sdk 45.4.0, React 19.3.1, Drizzle ORM 0.45.4, openid-client 6.9.1, and Fastify 5.12.10. Dependencies are installed; `npm audit` currently reports zero vulnerabilities.
+- Installed the web/crypto/database/gateway dependencies and approved npm lifecycle scripts only for `argon2` and `esbuild`; npm reported zero vulnerabilities at install time.
+- Added Next.js landing, session/OIDC callback structure, dashboard, group creation UI/API, initial Drizzle schema, `.env.example`, and a pure Matrix gateway authorization policy module.
+- Added six gateway-policy tests. They pass; lint, typecheck, and production build passed after cleanup.
 
 ## Remaining before implementation approval
 
-1. User reviews all documentation and requests changes.
-2. Incorporate feedback and synchronize affected docs.
-3. Present the revised/final documentation package.
-4. Wait for the exact user instruction `APPROVE IMPLEMENTATION`.
+1. Validate a per-device, per-group Matrix gateway on every required API path.
+2. Validate selective history/key release and E2EE behavior.
+3. Build the approved application and automation in roadmap order.
+4. Run implementation and security tests; update docs and this ledger with evidence.
+5. Do not deploy or spend money without separate authorization.
 
-## Remaining after implementation approval
+## Current work
 
-- Validate a custom Matrix authorization gateway that blocks all direct and alternate access paths per device and group.
-- Validate per-member historical event and key release in one continuing encrypted room.
-- Validate browser Rust/WASM crypto, device verification, cross-signing, recovery, and security boundaries.
-- Select free-tier providers that satisfy persistence, email, and backup constraints; disclose limits or stop if data integrity cannot be met.
-- Implement the approved product in roadmap order; add tests and update this ledger with actual evidence.
+- The current gateway work is only a policy classifier/unit-test prototype. It is not an HTTP proxy and does not prove end-to-end enforcement.
+- The prototype fails closed for client membership operations and blocks opaque to-device delivery unless all active groups are unlocked. This is safe but may make multi-group use unusable; a per-device/per-group crypto identity or client key-sharing design still needs feasibility work.
+- The app can render landing/dashboard/create-group routes. Google sign-in remains inactive without configured Google credentials; DB-backed flows need a running PostgreSQL instance and migrations.
+- Added durable revocable app sessions, Google OIDC state/nonce/PKCE validation, same-origin write checks, daily credential generation/Argon2id verifier utilities, timezone-aware calendar windows, and persistent group-creation rate buckets.
+- Generated the initial and follow-up PostgreSQL migrations. Migration execution is pending because Docker Desktop's daemon is unavailable in this environment.
+- Google credentials and deployment provider credentials are not present; integration structure can be implemented, but live OAuth/provider verification will need supplied credentials.
+- Docker Desktop is installed but its daemon is unavailable; local PostgreSQL migration execution has not been possible.
+- Exact free-tier provider remains unselected; no external resources created.
+
+## Verification evidence
+
+- `npm run typecheck` — passed.
+- `npm test` — passed, 1 file / 6 tests.
+- `npm run lint` — passed.
+- `npm run build` — passed after current web/auth/groups routes and schema changes.
+- `npm audit` — passed with zero vulnerabilities after pinning the vulnerable transitive esbuild dependency.
+- `npm run db:generate` — passed; generated schema migration files. `npm run db:migrate` — not run; local Docker daemon is unavailable.
+- No Synapse, PostgreSQL, Google OAuth, email, Matrix crypto, gateway proxy, or backup integration has been verified end-to-end.
 
 ## Blocking risks and decisions
 

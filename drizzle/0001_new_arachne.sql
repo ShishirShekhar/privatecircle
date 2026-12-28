@@ -1,0 +1,2 @@
+ALTER TABLE "daily_group_credentials" ADD COLUMN "fingerprint" text NOT NULL;--> statement-breakpoint
+ALTER TABLE "daily_group_credentials" ADD CONSTRAINT "daily_group_credentials_fingerprint_unique" UNIQUE("fingerprint");
