@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -29,10 +29,72 @@ function generateSecret() {
   return randomBytes(48).toString("base64url");
 }
 
-function main() {
+async function bootstrapAdminToken(lines: string[], values: Record<string, string>) {
+  if (values.SYNAPSE_ADMIN_TOKEN && !values.SYNAPSE_ADMIN_TOKEN.startsWith("replace-with-")) {
+    console.log("SYNAPSE_ADMIN_TOKEN is already configured in .env.local.");
+    return;
+  }
+  const baseUrl = values.SYNAPSE_INTERNAL_URL || "http://localhost:8008";
+  const sharedSecret = values.SYNAPSE_REGISTRATION_SHARED_SECRET;
+  if (!sharedSecret || sharedSecret.startsWith("replace-with-")) {
+    throw new Error("SYNAPSE_REGISTRATION_SHARED_SECRET must be set before bootstrapping the admin token.");
+  }
+
+  const nonceRes = await fetch(new URL("/_synapse/admin/v1/register", baseUrl), {
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!nonceRes.ok) throw new Error(`Failed to fetch Synapse registration nonce (status ${nonceRes.status}).`);
+  const { nonce } = (await nonceRes.json()) as { nonce?: string };
+  if (!nonce) throw new Error("Synapse registration nonce response was missing nonce.");
+
+  const username = `pc_admin_${randomBytes(6).toString("hex")}`;
+  const password = generateSecret();
+  const mac = createHmac("sha1", sharedSecret)
+    .update(nonce)
+    .update("\0")
+    .update(username)
+    .update("\0")
+    .update(password)
+    .update("\0")
+    .update("admin")
+    .digest("hex");
+
+  const registerRes = await fetch(new URL("/_synapse/admin/v1/register", baseUrl), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      nonce,
+      username,
+      password,
+      admin: true,
+      mac,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!registerRes.ok) {
+    throw new Error(`Failed to register local Synapse admin account (status ${registerRes.status}).`);
+  }
+  const payload = (await registerRes.json()) as { access_token?: string; user_id?: string };
+  if (!payload.access_token) {
+    throw new Error("Synapse admin registration did not return an access token.");
+  }
+
+  setEnvValue(lines, "SYNAPSE_ADMIN_TOKEN", payload.access_token);
+  writeFileSync(envPath, `${lines.filter((line, index, all) => line || index < all.length - 1).join("\n")}\n`, { mode: 0o600 });
+  chmodSync(envPath, 0o600);
+  console.log(`Local Synapse admin account ${payload.user_id ?? username} created; SYNAPSE_ADMIN_TOKEN saved to ignored .env.local.`);
+}
+
+async function main() {
   if (!existsSync(envPath)) throw new Error("Create .env.local from .env.example first.");
   const lines = readFileSync(envPath, "utf8").split(/\r?\n/);
   const values = readLocalEnv(lines.join("\n"));
+
+  if (process.argv.includes("--bootstrap-admin")) {
+    await bootstrapAdminToken(lines, values);
+    return;
+  }
+
   const settings = {
     serverName: values.SYNAPSE_SERVER_NAME || "localhost",
     registrationSecret: values.SYNAPSE_REGISTRATION_SHARED_SECRET,
@@ -71,4 +133,7 @@ function main() {
   console.log("Local Synapse config is ready. PrivateCircle secrets were written to ignored .env.local.");
 }
 
-main();
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+});

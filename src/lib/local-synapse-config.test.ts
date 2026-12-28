@@ -41,6 +41,7 @@ describe("local Synapse configuration", () => {
     expect(result).toContain("enable_registration: false");
     expect(result).toContain("federation_domain_whitelist: []");
     expect(result).toContain("trusted_key_servers: []");
+    expect(result).toContain("rc_login:");
     expect(result).not.toContain("- federation");
     expect(result).not.toContain("generated-secret");
   });

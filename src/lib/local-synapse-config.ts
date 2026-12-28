@@ -46,5 +46,25 @@ export function patchLocalSynapseConfig(source: string, settings: LocalSynapseCo
   if (/^trusted_key_servers:/m.test(config)) config = config.replace(/^trusted_key_servers:\n(?:[ \t]+.*\n)*/m, "trusted_key_servers: []\n");
 
   if (!/^public_baseurl:/m.test(config)) config = config.replace(/^(server_name:.*)$/m, "$1\npublic_baseurl: \"http://localhost:8008/\"");
+
+  // Local Synapse is loopback-only and /_matrix/client/v3/login is blocked at the gateway.
+  // Backend device provisioning originates from one IP, so avoid Synapse's default 0.17/s login throttle.
+  const rcLoginBlock = [
+    "rc_login:",
+    "  address:",
+    "    per_second: 10",
+    "    burst_count: 30",
+    "  account:",
+    "    per_second: 10",
+    "    burst_count: 30",
+    "  failed_attempts:",
+    "    per_second: 10",
+    "    burst_count: 30",
+  ].join("\n") + "\n";
+  if (/^rc_login:\n(?:[ \t]+.*\n)*/m.test(config)) {
+    config = config.replace(/^rc_login:\n(?:[ \t]+.*\n)*/m, rcLoginBlock);
+  } else {
+    config += `\n${rcLoginBlock}`;
+  }
   return config;
 }
