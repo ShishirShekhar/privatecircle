@@ -1,8 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { groupMemberships, groups } from "@/lib/db/schema";
+import { groupDeviceIdentities, groupMemberIdentities, groupMemberships, groups } from "@/lib/db/schema";
 import { DEVICE_COOKIE_NAME, getCurrentDevice } from "@/lib/device-auth";
 import { env } from "@/lib/env";
 import { hasSameOrigin } from "@/lib/http";
@@ -10,6 +10,7 @@ import {
   createDrizzleProvisioningStore,
   ensureGroupEncryptedRoom,
   provisionGroupDeviceIdentity,
+  syncMemberIntoGroupRoom,
 } from "@/lib/matrix-provisioning";
 import { getSession } from "@/lib/session";
 import { SynapseAdminClient, SynapseRequestError } from "@/lib/synapse-admin";
@@ -63,6 +64,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ gr
     });
 
     let matrixRoomId = membership.matrixRoomId;
+    let roomJoined = membership.role === "owner" && Boolean(matrixRoomId);
     if (!matrixRoomId && membership.role === "owner" && provisioned.deviceIdentity.encryptedAccessToken) {
       const room = await ensureGroupEncryptedRoom(store, synapse, {
         groupId,
@@ -71,6 +73,46 @@ export async function POST(request: NextRequest, context: { params: Promise<{ gr
         encryptionKeyId: env.MATRIX_TOKEN_ENCRYPTION_KEY_ID,
       });
       matrixRoomId = room.matrixRoomId;
+      roomJoined = true;
+    } else if (matrixRoomId && membership.role !== "owner" && provisioned.deviceIdentity.encryptedAccessToken) {
+      const [ownerTokenRow] = await db
+        .select({ encryptedAccessToken: groupDeviceIdentities.encryptedAccessToken })
+        .from(groupDeviceIdentities)
+        .innerJoin(groupMemberIdentities, eq(groupMemberIdentities.id, groupDeviceIdentities.identityId))
+        .innerJoin(
+          groupMemberships,
+          and(eq(groupMemberships.groupId, groupMemberIdentities.groupId), eq(groupMemberships.userId, groupMemberIdentities.userId)),
+        )
+        .where(
+          and(
+            eq(groupMemberIdentities.groupId, groupId),
+            eq(groupMemberships.role, "owner"),
+            eq(groupMemberships.status, "active"),
+            eq(groupDeviceIdentities.status, "provisioned"),
+            isNull(groupDeviceIdentities.revokedAt),
+          ),
+        )
+        .limit(1);
+
+      if (ownerTokenRow?.encryptedAccessToken) {
+        try {
+          await syncMemberIntoGroupRoom(synapse, {
+            roomId: matrixRoomId,
+            inviterEncryptedAccessToken: ownerTokenRow.encryptedAccessToken,
+            inviteeEncryptedAccessToken: provisioned.deviceIdentity.encryptedAccessToken,
+            inviteeMatrixUserId: provisioned.memberIdentity.matrixUserId,
+            encryptionKey: env.MATRIX_TOKEN_ENCRYPTION_KEY,
+            encryptionKeyId: env.MATRIX_TOKEN_ENCRYPTION_KEY_ID,
+          });
+          roomJoined = true;
+        } catch (err) {
+          if (err instanceof SynapseRequestError && err.errcode === "M_FORBIDDEN") {
+            roomJoined = true; // already in room
+          } else {
+            throw err;
+          }
+        }
+      }
     }
 
     return NextResponse.json(
@@ -78,6 +120,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ gr
         memberIdentityReady: provisioned.memberIdentity.status === "provisioned",
         deviceIdentityReady: provisioned.deviceIdentity.status === "provisioned",
         roomReady: Boolean(matrixRoomId),
+        roomJoined,
         matrixUserId: provisioned.memberIdentity.matrixUserId,
         matrixDeviceId: provisioned.deviceIdentity.matrixDeviceId,
       },

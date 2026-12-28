@@ -224,4 +224,25 @@ describe("SynapseAdminClient", () => {
     });
     await expect(client.deleteMatrixDevice({ matrixUserId: "@pc_000000000000000000000000:localhost", matrixDeviceId: "PC_OLD" })).resolves.toBeUndefined();
   });
+
+  it("kicks a removed member using the owner token without involving the admin token", async () => {
+    const target = buildMatrixUserId("localhost");
+    const { fetchImpl, calls } = fakeFetch(() => new Response("{}", { status: 200 }));
+    const client = new SynapseAdminClient({
+      baseUrl: "http://127.0.0.1:8008",
+      serverName: "localhost",
+      adminToken: "admin-secret-token",
+      fetchImpl,
+    });
+    await client.kickFromRoom({
+      kickerAccessToken: "owner-token",
+      roomId: "!room1:localhost",
+      targetMatrixUserId: target,
+      reason: "Removed by group owner",
+    });
+    expect(calls).toHaveLength(1);
+    expect(decodeURIComponent(calls[0].url)).toContain("/rooms/!room1:localhost/kick");
+    expect(calls[0].headers.get("authorization")).toBe("Bearer owner-token");
+    expect(calls[0].body).toEqual({ user_id: target, reason: "Removed by group owner" });
+  });
 });

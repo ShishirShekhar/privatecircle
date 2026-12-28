@@ -269,6 +269,29 @@ export class SynapseAdminClient {
     });
   }
 
+  /** Kicks a removed member from the group's Matrix room without joining an admin account. */
+  async kickFromRoom(input: {
+    kickerAccessToken: string;
+    roomId: string;
+    targetMatrixUserId: string;
+    reason?: string;
+  }): Promise<void> {
+    if (!input.roomId.startsWith("!")) throw new Error("Matrix room ID is invalid.");
+    if (!isOpaqueMatrixUserId(input.targetMatrixUserId)) {
+      throw new Error("Refusing to kick non-opaque Matrix user ID.");
+    }
+    const encodedRoom = encodeURIComponent(input.roomId);
+    await this.requestJson("kick_member", `/_matrix/client/v3/rooms/${encodedRoom}/kick`, {
+      method: "POST",
+      bearerToken: input.kickerAccessToken,
+      body: {
+        user_id: input.targetMatrixUserId,
+        ...(input.reason ? { reason: input.reason.slice(0, 120) } : {}),
+      },
+      allowStatuses: [403, 404],
+    });
+  }
+
   /** Deletes one Matrix device (and revokes its access token). Idempotent on 404. */
   async deleteMatrixDevice(input: { matrixUserId: string; matrixDeviceId: string }): Promise<void> {
     const encodedUser = encodeURIComponent(input.matrixUserId);

@@ -56,15 +56,15 @@ async function main() {
     }>(
       `select recipient_email, status, created_at, expires_at, encrypted_payload
          from email_deliveries
-        where kind = 'daily_group_code'
+        where kind in ('daily_group_code', 'group_invitation')
           and encrypted_payload is not null
           and (expires_at is null or expires_at > now())
         order by created_at desc
-        limit 5`,
+        limit 10`,
     );
 
     if (result.rows.length === 0) {
-      console.log("No active unexpired daily-code emails queued in email_deliveries.");
+      console.log("No active unexpired daily-code or invitation emails queued in email_deliveries.");
       return;
     }
 
