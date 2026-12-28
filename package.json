@@ -14,6 +14,7 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "matrix:setup": "tsx scripts/setup-local-synapse.ts",
     "gateway:dev": "tsx services/gateway/src/index.ts",
     "gateway:typecheck": "tsc --noEmit -p services/gateway/tsconfig.json"
   },

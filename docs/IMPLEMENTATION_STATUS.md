@@ -42,34 +42,36 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 ## Current work
 
 - The Matrix gateway now has a Fastify proxy prototype. It verifies short-lived scoped credentials, rechecks membership and daily grants in PostgreSQL, decrypts only the matching identity's Matrix access token, restricts rooms and key-routing user IDs to that group, and filters timeline responses for `from_join`. This has unit/type coverage but no Synapse integration proof.
-- The gateway and membership/device identity model are still incomplete: identity provisioning and room membership automation do not exist, many SDK routes need compatibility review, Synapse is not running here, and direct-network bypass and response filtering have not been adversarially tested. `/sync` carries opaque Olm messages; the selected Matrix user per member/group isolates those messages by group, while the gateway must still enforce every browser-device grant. See the [Matrix Client-Server API](https://spec.matrix.org/latest/client-server-api/) and [matrix-js-sdk Crypto API](https://matrix-org.github.io/matrix-js-sdk/interfaces/crypto-api.CryptoApi.html).
+- The gateway and membership/device identity model are still incomplete: identity provisioning and room membership automation do not exist, many SDK routes need compatibility review, and direct-network bypass and response filtering have not been adversarially tested. Local Synapse 1.167.1 now runs on loopback with federation and public registration disabled; it is not connected to app provisioning or the browser SDK yet. `/sync` carries opaque Olm messages; the selected Matrix user per member/group isolates those messages by group, while the gateway must still enforce every browser-device grant. See the [Matrix Client-Server API](https://spec.matrix.org/latest/client-server-api/) and [matrix-js-sdk Crypto API](https://matrix-org.github.io/matrix-js-sdk/interfaces/crypto-api.CryptoApi.html).
 - Daily credential creation generates a per-group/date code, stores an Argon2id verifier and keyed fingerprint, and queues the code only in an AES-256-GCM encrypted outbox for owner email. The validation API checks active membership, a verified browser device, and a provisioned identity for that group before checking the current credential and recording a device/group grant. It does not enforce access to Matrix traffic.
 - Device registration creates a pending device record and sets an HttpOnly cookie. No device approval/recovery flow exists yet, so daily validation denies pending devices. Cookie lookup is scoped to the signed-in account and excludes revoked devices.
 - Owner email delivery is attempted during group creation. Failed/missing-provider delivery remains encrypted in the outbox; no retry worker or daily credential rotation job exists.
-- The Matrix SDK is installed but not connected. Synapse room/user/device provisioning, key-sharing, and chat are not implemented. The gateway proxy remains a prototype and is not connected to a running homeserver.
+- The Matrix SDK is installed but not connected. Synapse room/user/device provisioning, key-sharing, and chat are not implemented. The gateway proxy remains a prototype and is not connected to the running local homeserver.
 - The app can render landing/dashboard/create-group routes. Google sign-in remains inactive without configured Google credentials; DB-backed flows need a running PostgreSQL instance and migrations.
 - Added durable revocable app sessions, Google OIDC state/nonce/PKCE validation, same-origin write checks, daily credential generation/Argon2id verifier utilities, timezone-aware calendar windows, and persistent group-creation rate buckets.
-- Generated the initial and follow-up PostgreSQL migrations. Migration execution is pending because Docker Desktop's daemon is unavailable in this environment.
-- Google credentials and deployment provider credentials are not present; integration structure can be implemented, but live OAuth/provider verification will need supplied credentials.
+- Generated PostgreSQL migrations 0000–0006 and applied them to the local Compose database.
+- Google OAuth and local PostgreSQL are configured and have been used through group creation. Email delivery has no provider key; deployment provider credentials remain unconfigured.
 - Local PostgreSQL 17 is running through Docker Compose and migrations 0000–0006 have been applied successfully. `.env.local` is ignored by Git and contains local-only settings.
 - Exact free-tier provider remains unselected; no external resources created.
 - Normalized Matrix identity mappings into one `group_member_identities` row per app membership and one `group_device_identities` row per browser device. Migration 0006 backfills the new relationship and resets device tokens for reprovisioning. Synapse provisioning/room membership integration is not implemented.
 - User approved PC-ARCH-03 after a cross-signing review: one Matrix user per member/group, distinct Matrix device/token per browser device. Architecture, database, requirements, and security docs record the revised choice and its remaining identity provisioning, history-filtering, and verification requirements.
 - Added the repository rule to create automated test cases for every new feature. CI/CD is recorded as a first-release readiness task.
 - User approved PC-ARCH-02: distinct Matrix access token per group/device identity, encrypted at rest with an external key; browser receives only a short-lived scoped gateway credential.
+- Added a reproducible local Synapse setup command and generated local-only credentials in ignored `.env.local`. The homeserver and its separate PostgreSQL database run on loopback; public registration and federation are disabled. This provides infrastructure only, not app identity/room provisioning or an E2EE chat flow.
 - Added authenticated AES-256-GCM token-envelope helpers and scoped gateway JWT helpers with automated tests. Added an HTTP proxy prototype that uses the encrypted matching token upstream; identity provisioning is still required before traffic can succeed.
 
 ## Verification evidence
 
 - `npm run typecheck` — passed on 2026-12-28 after the PC-ARCH-03 policy fixture update.
-- `npm test` — passed, 4 files / 17 tests, on 2026-12-28.
+- `npm test` — passed, 5 files / 19 tests, on 2026-12-28.
 - `npm run lint` — passed on 2026-12-28.
 - `npm run build` — passed on 2026-12-28; generated routes include device registration and daily access validation.
 - `npm audit` — passed with zero vulnerabilities on 2026-12-28.
 - `npm run db:generate` — passed with no schema changes after migration 0006 was generated. `npm run db:migrate` — passed against the local PostgreSQL 17 Compose service after aligning the local URL with the service password.
 - `npm run gateway:typecheck` — passed on 2026-12-28 for the scoped Fastify proxy.
-- PostgreSQL migrations and connectivity are verified locally. Google OAuth has reached the callback, but account/session creation still needs a fresh interactive sign-in after the local database setup. Synapse, email, Matrix crypto, gateway proxy, and backup integrations remain unverified end-to-end.
-- Gateway smoke check — passed for local startup, `/healthz`, and same-origin CORS preflight using dummy configuration; no homeserver or database connection was attempted.
+- `npm run matrix:setup` — passed and is idempotent against the generated homeserver config. Synapse 1.167.1 health/version endpoint returned successfully; public registration returned 403; federation listener path returned 404. The dedicated database initialized with Synapse's required `C` collation.
+- PostgreSQL migrations and app connectivity are verified locally. Synapse 1.167.1 is running with its own local database. Group/user/device provisioning, browser crypto, gateway-to-Synapse flow, email delivery, and backup integration remain unverified end-to-end.
+- Gateway smoke check — passed earlier for local startup, `/healthz`, and same-origin CORS preflight using dummy configuration. A real gateway-to-Synapse flow has not been tested.
 - Current feature branch includes the PC-ARCH-03 schema and policy update plus migration 0006. It remains open because identity provisioning, route coverage, and required security properties are incomplete or unverified.
 
 ## Blocking risks and decisions

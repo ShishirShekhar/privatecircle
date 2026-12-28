@@ -1,0 +1,44 @@
+export type LocalSynapseConfig = {
+  serverName: string;
+  registrationSecret: string;
+  databasePassword: string;
+};
+
+export function patchLocalSynapseConfig(source: string, settings: LocalSynapseConfig): string {
+  if (!settings.serverName || !settings.registrationSecret || !settings.databasePassword) {
+    throw new Error("Local Synapse settings must not be empty.");
+  }
+
+  let config = source.replace(/^server_name:.*$/m, `server_name: ${JSON.stringify(settings.serverName)}`);
+  if (config === source && !/^server_name:/m.test(source)) throw new Error("Generated Synapse config has no server_name setting.");
+
+  const databaseBlock = [
+    "database:",
+    "  name: psycopg2",
+    "  args:",
+    "    user: synapse",
+    `    password: ${JSON.stringify(settings.databasePassword)}`,
+    "    database: synapse",
+    "    host: synapse-db",
+    "    port: 5432",
+    "    cp_min: 5",
+    "    cp_max: 10",
+  ].join("\n") + "\n";
+  if (/^database:\n[\s\S]*?(?=^log_config:)/m.test(config)) {
+    config = config.replace(/^database:\n[\s\S]*?(?=^log_config:)/m, databaseBlock);
+  } else {
+    throw new Error("Generated Synapse config has no supported database block.");
+  }
+
+  config = config.replace(/^registration_shared_secret:.*$/m, `registration_shared_secret: ${JSON.stringify(settings.registrationSecret)}`);
+  if (!/^registration_shared_secret:/m.test(config)) throw new Error("Generated Synapse config has no registration secret setting.");
+  if (/^enable_registration:/m.test(config)) config = config.replace(/^enable_registration:.*$/m, "enable_registration: false");
+  else config = config.replace(/^(registration_shared_secret:.*)$/m, "$1\nenable_registration: false");
+  if (/^federation_domain_whitelist:/m.test(config)) config = config.replace(/^federation_domain_whitelist:.*$/m, "federation_domain_whitelist: []");
+  else config += "\nfederation_domain_whitelist: []\n";
+  config = config.replace(/^([ \t]*- client\r?\n)[ \t]*- federation\r?\n/m, "$1");
+  if (/^trusted_key_servers:/m.test(config)) config = config.replace(/^trusted_key_servers:\n(?:[ \t]+.*\n)*/m, "trusted_key_servers: []\n");
+
+  if (!/^public_baseurl:/m.test(config)) config = config.replace(/^(server_name:.*)$/m, "$1\npublic_baseurl: \"http://localhost:8008/\"");
+  return config;
+}
