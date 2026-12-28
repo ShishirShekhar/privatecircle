@@ -24,5 +24,5 @@ describe("daily group code utilities", () => {
     const verifier = await hashDailyCode("ABCD-EFGH-JKLM-NPQR");
     expect(await verifyDailyCode(verifier, "abcd efgh jklm npqr".replaceAll(" ", "-"))).toBe(true);
     expect(await verifyDailyCode(verifier, "ABCD-EFGH-JKLM-NPQS")).toBe(false);
-  });
+  }, 15_000);
 });

@@ -67,10 +67,11 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 ## Verification evidence
 
 - `npm run typecheck` — passed on 2026-12-28 after adding device management, provisioning, and daily-access status APIs/UI.
-- `npm test` — passed, 10 files / 45 tests (2 live integration files skipped when `RUN_LOCAL_INTEGRATION` is unset), on 2026-12-29.
+- `npm test` — passed, 11 files / 48 tests (2 live integration files skipped when `RUN_LOCAL_INTEGRATION` is unset), on 2026-12-29.
 - `npm run lint` — passed on 2026-12-29.
 - `npm run build` — passed on 2026-12-29; Turbopack compiled `matrix-js-sdk` 45.4.0 + `@matrix-org/matrix-sdk-crypto-wasm` 19.3.1 cleanly and generated member/invite/accept/remove, rotation, `/devices`, and provisioning routes.
 - `npm run worker:once` — passed on 2026-12-29 against local PostgreSQL (checked 1 active group, scrubbed 1 expired encrypted email payload, scheduled backoff retry for 1 queued email).
+- Gateway network isolation — added `compose.isolated.yaml` overlay, `internal: true` networks (`app_internal`, `matrix_internal`) in `compose.yaml`, and `src/lib/network-isolation.test.ts` validating zero host ports on DBs/Synapse in the isolated overlay and loopback-only bindings in dev. Merged Compose config validated with `docker compose -f compose.yaml -f compose.isolated.yaml config`.
 - `npm audit` — passed with zero vulnerabilities on 2026-12-28.
 - `npm run db:generate` — passed with no schema changes after migration 0006 was generated. `npm run db:migrate` — passed against the local PostgreSQL 17 Compose service after aligning the local URL with the service password.
 - `npm run gateway:typecheck` — passed on 2026-12-28 for the scoped Fastify proxy.

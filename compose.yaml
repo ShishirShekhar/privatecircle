@@ -10,6 +10,9 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - privatecircle-app-db:/var/lib/postgresql/data
+    networks:
+      - app_internal
+      - local_loopback
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U privatecircle -d privatecircle"]
       interval: 5s
@@ -26,6 +29,8 @@ services:
       POSTGRES_INITDB_ARGS: --locale=C --encoding=UTF8
     volumes:
       - privatecircle-synapse-db:/var/lib/postgresql/data
+    networks:
+      - matrix_internal
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U synapse -d synapse"]
       interval: 5s
@@ -45,11 +50,21 @@ services:
       - ./.local/synapse:/data
     ports:
       - "127.0.0.1:8008:8008"
+    networks:
+      - matrix_internal
+      - local_loopback
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8008/_matrix/client/versions', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 12
+
+networks:
+  app_internal:
+    internal: true
+  matrix_internal:
+    internal: true
+  local_loopback:
 
 volumes:
   privatecircle-app-db:
