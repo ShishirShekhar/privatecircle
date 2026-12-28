@@ -51,7 +51,7 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - Added durable revocable app sessions, Google OIDC state/nonce/PKCE validation, same-origin write checks, daily credential generation/Argon2id verifier utilities, timezone-aware calendar windows, and persistent group-creation rate buckets.
 - Generated the initial and follow-up PostgreSQL migrations. Migration execution is pending because Docker Desktop's daemon is unavailable in this environment.
 - Google credentials and deployment provider credentials are not present; integration structure can be implemented, but live OAuth/provider verification will need supplied credentials.
-- Docker Desktop is installed but its daemon is unavailable; local PostgreSQL migration execution has not been possible.
+- Local PostgreSQL 17 is running through Docker Compose and migrations 0000–0006 have been applied successfully. `.env.local` is ignored by Git and contains local-only settings.
 - Exact free-tier provider remains unselected; no external resources created.
 - Normalized Matrix identity mappings into one `group_member_identities` row per app membership and one `group_device_identities` row per browser device. Migration 0006 backfills the new relationship and resets device tokens for reprovisioning. Synapse provisioning/room membership integration is not implemented.
 - User approved PC-ARCH-03 after a cross-signing review: one Matrix user per member/group, distinct Matrix device/token per browser device. Architecture, database, requirements, and security docs record the revised choice and its remaining identity provisioning, history-filtering, and verification requirements.
@@ -66,9 +66,9 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 - `npm run lint` — passed on 2026-12-28.
 - `npm run build` — passed on 2026-12-28; generated routes include device registration and daily access validation.
 - `npm audit` — passed with zero vulnerabilities on 2026-12-28.
-- `npm run db:generate` — passed with no schema changes after migration 0006 was generated. `npm run db:migrate` — not run; local Docker daemon is unavailable.
+- `npm run db:generate` — passed with no schema changes after migration 0006 was generated. `npm run db:migrate` — passed against the local PostgreSQL 17 Compose service after aligning the local URL with the service password.
 - `npm run gateway:typecheck` — passed on 2026-12-28 for the scoped Fastify proxy.
-- No Synapse, PostgreSQL, Google OAuth, email, Matrix crypto, gateway proxy, or backup integration has been verified end-to-end.
+- PostgreSQL migrations and connectivity are verified locally. Google OAuth has reached the callback, but account/session creation still needs a fresh interactive sign-in after the local database setup. Synapse, email, Matrix crypto, gateway proxy, and backup integrations remain unverified end-to-end.
 - Gateway smoke check — passed for local startup, `/healthz`, and same-origin CORS preflight using dummy configuration; no homeserver or database connection was attempted.
 - Current feature branch includes the PC-ARCH-03 schema and policy update plus migration 0006. It remains open because identity provisioning, route coverage, and required security properties are incomplete or unverified.
 
