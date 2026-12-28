@@ -37,6 +37,8 @@ function main() {
     serverName: values.SYNAPSE_SERVER_NAME || "localhost",
     registrationSecret: values.SYNAPSE_REGISTRATION_SHARED_SECRET,
     databasePassword: values.SYNAPSE_DB_PASSWORD,
+    macaroonSecret: values.SYNAPSE_MACAROON_SECRET,
+    formSecret: values.SYNAPSE_FORM_SECRET,
   };
   if (!settings.registrationSecret || settings.registrationSecret.startsWith("replace-with-")) {
     settings.registrationSecret = generateSecret();
@@ -45,6 +47,14 @@ function main() {
   if (!settings.databasePassword || settings.databasePassword.startsWith("replace-with-")) {
     settings.databasePassword = generateSecret();
     setEnvValue(lines, "SYNAPSE_DB_PASSWORD", settings.databasePassword);
+  }
+  if (!settings.macaroonSecret || settings.macaroonSecret.startsWith("replace-with-")) {
+    settings.macaroonSecret = generateSecret();
+    setEnvValue(lines, "SYNAPSE_MACAROON_SECRET", settings.macaroonSecret);
+  }
+  if (!settings.formSecret || settings.formSecret.startsWith("replace-with-")) {
+    settings.formSecret = generateSecret();
+    setEnvValue(lines, "SYNAPSE_FORM_SECRET", settings.formSecret);
   }
   if (!values.SYNAPSE_SERVER_NAME) setEnvValue(lines, "SYNAPSE_SERVER_NAME", settings.serverName);
   writeFileSync(envPath, `${lines.filter((line, index, all) => line || index < all.length - 1).join("\n")}\n`, { mode: 0o600 });

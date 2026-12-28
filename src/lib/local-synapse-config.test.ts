@@ -17,6 +17,8 @@ database:
     database: /data/homeserver.db
 log_config: "/data/localhost.log.config"
 registration_shared_secret: "generated-secret"
+macaroon_secret_key: "generated-macaroon"
+form_secret: "generated-form"
 report_stats: false
 trusted_key_servers:
   - server_name: "matrix.org"
@@ -28,9 +30,13 @@ describe("local Synapse configuration", () => {
       serverName: "localhost",
       registrationSecret: "registration-secret",
       databasePassword: "database-secret",
+      macaroonSecret: "macaroon-secret",
+      formSecret: "form-secret",
     });
     expect(result).toContain('registration_shared_secret: "registration-secret"');
     expect(result).toContain('password: "database-secret"');
+    expect(result).toContain('macaroon_secret_key: "macaroon-secret"');
+    expect(result).toContain('form_secret: "form-secret"');
     expect(result).toContain("name: psycopg2");
     expect(result).toContain("enable_registration: false");
     expect(result).toContain("federation_domain_whitelist: []");
@@ -44,6 +50,8 @@ describe("local Synapse configuration", () => {
       serverName: "localhost",
       registrationSecret: "registration-secret",
       databasePassword: "database-secret",
+      macaroonSecret: "macaroon-secret",
+      formSecret: "form-secret",
     })).toThrow("database block");
   });
 });

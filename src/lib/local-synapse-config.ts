@@ -2,10 +2,12 @@ export type LocalSynapseConfig = {
   serverName: string;
   registrationSecret: string;
   databasePassword: string;
+  macaroonSecret: string;
+  formSecret: string;
 };
 
 export function patchLocalSynapseConfig(source: string, settings: LocalSynapseConfig): string {
-  if (!settings.serverName || !settings.registrationSecret || !settings.databasePassword) {
+  if (!settings.serverName || !settings.registrationSecret || !settings.databasePassword || !settings.macaroonSecret || !settings.formSecret) {
     throw new Error("Local Synapse settings must not be empty.");
   }
 
@@ -32,6 +34,10 @@ export function patchLocalSynapseConfig(source: string, settings: LocalSynapseCo
 
   config = config.replace(/^registration_shared_secret:.*$/m, `registration_shared_secret: ${JSON.stringify(settings.registrationSecret)}`);
   if (!/^registration_shared_secret:/m.test(config)) throw new Error("Generated Synapse config has no registration secret setting.");
+  config = config.replace(/^macaroon_secret_key:.*$/m, `macaroon_secret_key: ${JSON.stringify(settings.macaroonSecret)}`);
+  if (!/^macaroon_secret_key:/m.test(config)) throw new Error("Generated Synapse config has no macaroon secret setting.");
+  config = config.replace(/^form_secret:.*$/m, `form_secret: ${JSON.stringify(settings.formSecret)}`);
+  if (!/^form_secret:/m.test(config)) throw new Error("Generated Synapse config has no form secret setting.");
   if (/^enable_registration:/m.test(config)) config = config.replace(/^enable_registration:.*$/m, "enable_registration: false");
   else config = config.replace(/^(registration_shared_secret:.*)$/m, "$1\nenable_registration: false");
   if (/^federation_domain_whitelist:/m.test(config)) config = config.replace(/^federation_domain_whitelist:.*$/m, "federation_domain_whitelist: []");
