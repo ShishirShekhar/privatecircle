@@ -42,7 +42,7 @@
 
 The gateway must expose the compatible subset of Matrix Client-Server API used by the SDK, including sync, room state, event send, event history, to-device key messages, verification, device listing, receipts, presence, and typing. It binds each short-lived gateway credential to one app user, browser device, group, and corresponding Matrix user/device identity, then applies membership, daily grant, and history permission before forwarding or returning data.
 
-The API contract must explicitly reject direct Synapse access. Gateway bearer credentials are short-lived and audience-bound; they are not Synapse tokens. The gateway maps each credential to one encrypted upstream Matrix access token and never accepts a Synapse token from the browser. Gateway access decisions use app user ID, browser device ID, group ID, the mapped Matrix user/device identity, room ID, daily device-group grant, membership, and history ACL. A Matrix identity cannot be reused across groups or browser devices. Do not rely solely on UI routes.
+The API contract must explicitly reject direct Synapse access. Gateway bearer credentials are short-lived and audience-bound; they are not Synapse tokens. The gateway maps each credential to one encrypted upstream Matrix access token and never accepts a Synapse token from the browser. Gateway access decisions use app user ID, browser device ID, group ID, the mapped Matrix user/device identity, room ID, daily device-group grant, membership, and history ACL. A Matrix user identity cannot be reused across groups; each browser device has its own Matrix device ID and gateway credential. Do not rely solely on UI routes.
 
 ## Request examples
 

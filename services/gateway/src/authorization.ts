@@ -52,13 +52,14 @@ export function classifyMatrixRequest(method: string, pathname: string): MatrixR
   return { kind: "deny", status: 403, reason: "route_not_allowlisted" };
 }
 
-export type RoomPolicy = { groupId: string; matrixUserId: string; matrixDeviceId: string; activeMember: boolean; deviceGrant: boolean; historyAccess: "from_join" | "all_history"; joinedAt: number };
+export type RoomPolicy = { userId: string; deviceId: string; groupId: string; matrixUserId: string; matrixDeviceId: string; activeMember: boolean; deviceGrant: boolean; historyAccess: "from_join" | "all_history"; joinedAt: number };
 
 export function canAccessRoom(principal: DevicePrincipal, policy: RoomPolicy | null, now: number): boolean {
   return Boolean(
     principal.userId && principal.deviceId && principal.groupId && principal.matrixUserId && principal.matrixDeviceId &&
     policy?.activeMember && policy.deviceGrant && policy.joinedAt <= now &&
-    principal.groupId === policy.groupId && principal.matrixUserId === policy.matrixUserId && principal.matrixDeviceId === policy.matrixDeviceId,
+    principal.userId === policy.userId && principal.deviceId === policy.deviceId && principal.groupId === policy.groupId &&
+    principal.matrixUserId === policy.matrixUserId && principal.matrixDeviceId === policy.matrixDeviceId,
   );
 }
 

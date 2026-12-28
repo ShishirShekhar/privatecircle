@@ -23,7 +23,7 @@ flowchart LR
 - Next.js App Router, TypeScript strict, Tailwind, shadcn/ui, Lucide are the initial UI proposal.
 - Google login starts through a secure server-side OIDC flow.
 - Matrix JS SDK runs in the browser and uses its Rust crypto WASM backend. Crypto state is device-local IndexedDB, encrypted using supported SDK storage mechanisms.
-- Each `(PrivateCircle user, group, browser device)` has a separate Matrix user/device identity and isolated crypto store. A browser may use multiple group clients, but it must never open the same crypto store through multiple SDK instances at once.
+- Each `(PrivateCircle user, group)` maps to one Matrix user. Every browser device for that membership gets its own Matrix device and encrypted access token under that same Matrix user. Each browser keeps a separate crypto store per group and must never open the same store through multiple SDK instances at once. This preserves Matrix's standard same-user device-verification flow while the gateway enforces daily access per browser device.
 - The browser must not receive Synapse admin tokens or direct homeserver credentials that bypass authorization.
 
 ### Application API
@@ -46,7 +46,7 @@ flowchart LR
 ### Matrix Synapse
 
 - Self-hosted, no federation, invite-only private rooms, one stable room per group, E2EE enabled before any message.
-- Each app user/device/group tuple has a dedicated Matrix user/device identity. App-managed room membership is limited to the associated group.
+- Each app user/group membership has one Matrix user identity, with one distinct Matrix device per browser device. App-managed room membership is limited to the associated group.
 - Separate PostgreSQL instance/database from app-owned tables.
 - No public room directory. Admin API is private and accessible only to a restricted backend identity.
 - Daily room membership changes alone do not provide device-specific authorization. Do not treat them as sufficient.
@@ -93,7 +93,7 @@ flowchart LR
 
 - **Direct Matrix client:** simpler and supported by SDK, but does not meet strict per-device/per-group gating. Rejected for current requirements.
 - **Custom authorization gateway:** preserves Matrix crypto/client protocol but adds a security-critical proxy that must mediate every route. Current candidate; expensive to verify and maintain.
-- **Separate Matrix identities per group and browser device:** selected. It preserves one room per group and isolates device/group crypto traffic. It increases identity, crypto-store, provisioning, recovery, and profile-mapping complexity. History filtering still requires gateway enforcement.
+- **One Matrix user per member and group, one Matrix device per browser device:** selected after reviewing device verification. It preserves one room per group, isolates groups, and uses standard same-user Matrix device verification. Each group has separate cross-signing and key-backup state; browser-device access still requires a separate gateway token and grant. History filtering still requires gateway enforcement.
 - **App-level UI gate only:** simplest, but permits bypass with an existing Matrix session and is explicitly rejected by the user.
 
 ## Deployment topology

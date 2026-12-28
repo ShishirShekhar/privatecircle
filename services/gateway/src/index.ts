@@ -111,15 +111,17 @@ async function loadAuthorizedIdentity(claims: NonNullable<Awaited<ReturnType<typ
   }>(
     `select gdi.encrypted_access_token, g.matrix_room_id, gm.history_access, gm.joined_at
        from group_device_identities gdi
+       join group_member_identities gmi on gmi.id = gdi.identity_id
        join devices d on d.id = gdi.device_id
-       join groups g on g.id = gdi.group_id
-       join group_memberships gm on gm.group_id = g.id and gm.user_id = d.user_id
-       join device_group_grants grant_row on grant_row.device_id = d.id and grant_row.group_id = g.id
+       join groups g on g.id = gmi.group_id
+       join group_memberships gm on gm.group_id = gmi.group_id and gm.user_id = gmi.user_id
+       join device_group_grants grant_row on grant_row.device_id = d.id and grant_row.group_id = gmi.group_id
        join daily_group_credentials daily on daily.id = grant_row.credential_id
-      where gdi.id = $1 and gdi.group_id = $2 and gdi.device_id = $3
-        and gdi.matrix_user_id = $4 and gdi.matrix_device_id = $5
+      where gdi.id = $1 and gmi.group_id = $2 and gdi.device_id = $3
+        and gmi.matrix_user_id = $4 and gdi.matrix_device_id = $5
+        and gmi.status = 'provisioned' and gmi.revoked_at is null
         and gdi.status = 'provisioned' and gdi.revoked_at is null
-        and d.user_id = $6 and d.verified_at is not null and d.revoked_at is null
+        and gmi.user_id = $6 and d.user_id = $6 and d.verified_at is not null and d.revoked_at is null
         and g.status = 'active' and gm.status = 'active'
         and grant_row.credential_id = $7 and grant_row.revoked_at is null
         and grant_row.valid_from <= now() and grant_row.valid_until > now()
@@ -133,6 +135,8 @@ async function loadAuthorizedIdentity(claims: NonNullable<Awaited<ReturnType<typ
     encryptedAccessToken: row.encrypted_access_token,
     matrixRoomId: row.matrix_room_id,
     policy: {
+      userId: claims.userId,
+      deviceId: claims.deviceId,
       groupId: claims.groupId,
       matrixUserId: claims.matrixUserId,
       matrixDeviceId: claims.matrixDeviceId,
@@ -146,11 +150,13 @@ async function loadAuthorizedIdentity(claims: NonNullable<Awaited<ReturnType<typ
 
 async function groupMatrixUserIds(groupId: string) {
   const result = await database.query<{ matrix_user_id: string }>(
-    `select gdi.matrix_user_id
+    `select distinct gmi.matrix_user_id
        from group_device_identities gdi
+       join group_member_identities gmi on gmi.id = gdi.identity_id
        join devices d on d.id = gdi.device_id
-       join group_memberships gm on gm.group_id = gdi.group_id and gm.user_id = d.user_id
-      where gdi.group_id = $1 and gdi.status = 'provisioned' and gdi.revoked_at is null
+       join group_memberships gm on gm.group_id = gmi.group_id and gm.user_id = gmi.user_id
+      where gmi.group_id = $1 and gmi.status = 'provisioned' and gmi.revoked_at is null
+        and gdi.status = 'provisioned' and gdi.revoked_at is null
         and d.verified_at is not null and d.revoked_at is null and gm.status = 'active'`,
     [groupId],
   );

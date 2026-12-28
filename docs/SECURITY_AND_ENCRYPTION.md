@@ -10,7 +10,7 @@
 
 ## Critical architecture condition
 
-The user selected a separate Matrix user/device identity for each PrivateCircle user, group, and browser device, while preserving one room per group. This isolates membership and opaque Olm to-device traffic to one group/device identity. Room `history_visibility` remains room-wide and evaluated for each event when sent, so the gateway must filter responses using the per-member history grant. This remains a blocking verification gate. Do not label the product E2EE or ship the daily gate unless direct Synapse access, alternate APIs, stale credentials, sync, history, and to-device key paths are all tested.
+The user selected one Matrix user per PrivateCircle member/group and a distinct Matrix device per browser device. This isolates membership and opaque Olm to-device traffic by group while preserving Matrix's standard same-user device verification. Room `history_visibility` remains room-wide and evaluated for each event when sent, so the gateway must filter responses using the per-member history grant. This remains a blocking verification gate. Do not label the product E2EE or ship the daily gate unless direct Synapse access, alternate APIs, stale credentials, sync, history, and to-device key paths are all tested.
 
 ## Cryptography proposal
 
@@ -32,9 +32,9 @@ The user selected a separate Matrix user/device identity for each PrivateCircle 
 
 ## Device verification and key lifecycle
 
-1. First browser device creates one Matrix identity/device per active group and initializes an isolated crypto store for each.
+1. First browser device creates one Matrix user identity per active group membership, then initializes its Matrix device and isolated crypto store for each group.
 2. New device is held out of group key delivery until an existing verified device approves it or the user completes recovery-key flow.
-3. Group room key sharing uses Olm within the group's Matrix identity. A device in another group has a separate Matrix user/device and crypto store. Gateway checks the device+group daily grant and history authorization on all routes.
+3. Group room key sharing uses Olm within the group's Matrix user identity. Devices in other groups have different Matrix users and crypto stores. Gateway checks the device+group daily grant and history authorization on all routes.
 4. A lost device is revoked and its gateway grants invalidated. Keys already extracted from it cannot be erased.
 5. If all devices/recovery key are lost, user can rejoin current/future group after owner approval, but past sessions may be unavailable.
 
@@ -51,6 +51,7 @@ The user selected a separate Matrix user/device identity for each PrivateCircle 
 - OAuth state, nonce, issuer, audience, signature, expiry, and verified email are validated server-side.
 - Group permission checks happen in API and gateway; frontend state is never authoritative.
 - Browser-held Matrix gateway credentials are short-lived and group/device scoped. The corresponding Matrix access token is encrypted at rest using an external AES-256-GCM key and is only attached by the gateway to the matching upstream request.
+- Cross-signing and room-key backup are scoped to each Matrix user identity (one per membership/group). Devices for the same membership can use Matrix's same-user verification flow; different groups remain cryptographically separate.
 - Synapse admin credentials are restricted to a private backend. Federation is disabled. No public room directory.
 - CSRF, XSS, clickjacking, dependency supply-chain, SSRF, upload risks (no uploads in v1), and abuse controls are included in review.
 

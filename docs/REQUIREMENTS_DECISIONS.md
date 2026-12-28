@@ -19,7 +19,7 @@ Status: discovery and documentation review complete; implementation approved. Ar
 | History | At add time, owner explicitly selects whether the new member can see all prior group history. Owner may change the permission later. Already delivered events/keys cannot be recalled. |
 | Removal | Removed member loses future access to that group. Previously downloaded/decrypted history cannot be erased. |
 | Devices | New devices require existing-device verification or recovery-key flow. If all devices and recovery key are lost, user may rejoin current/future activity after owner approval, but old history may be unrecoverable. |
-| Matrix identity scope | One separate Matrix user/device identity per PrivateCircle user, group, and browser device; one stable room per group. Group identity mapping is server-managed. |
+| Matrix identity scope | One Matrix user per PrivateCircle member and group, with a separate Matrix device per browser device; one stable room per group. Group identity mapping is server-managed. |
 | Ownership | Only owner transfers ownership normally. A platform operator/security admin may perform case-by-case emergency transfer after verifying evidence. |
 | Messaging | Full listed message features in first release; presence and read receipts always enabled. |
 | Files | No chat attachments in first release. Use Google profile photos and built-in group avatars; no avatar upload. |
@@ -58,6 +58,8 @@ Status: discovery and documentation review complete; implementation approved. Ar
 
 ## Approved architecture decision
 
-**PC-ARCH-01 — Group/device-scoped Matrix identities (2026-12-28):** Use a separate Matrix identity and crypto store for each PrivateCircle user, group, and browser device. Preserve one stable Matrix room per group. This isolates opaque to-device traffic by group and device. A gateway still must authorize and filter every Matrix route, including member-specific history. This choice adds identity provisioning and crypto recovery complexity; it does not by itself complete the security proof.
+**PC-ARCH-01 — Group/device-scoped Matrix identities (2026-12-28), superseded by PC-ARCH-03:** The first choice used a separate Matrix user per browser device. Review found that this would require custom cross-user verification and recovery flows.
 
 **PC-ARCH-02 — Per-identity upstream credentials (2026-12-28):** Store a distinct Matrix access token for each group/device identity, encrypted at rest with AES-256-GCM and a key kept outside PostgreSQL. The browser receives only a short-lived gateway credential scoped to that identity. This narrows credential exposure to one identity and requires key management and rotation.
+
+**PC-ARCH-03 — One Matrix user per member/group (2026-12-28):** Use one Matrix user identity per PrivateCircle membership and one distinct Matrix device per browser device. Preserve one room per group and separate gateway credentials/tokens per browser device. This supports Matrix's standard same-user device verification while retaining group isolation and per-device daily gating. The user approved this revision after reviewing the cross-signing tradeoff.

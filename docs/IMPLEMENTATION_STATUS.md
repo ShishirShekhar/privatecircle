@@ -10,7 +10,7 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 
 ## Current phase
 
-**Phase 4 — Implementation (approved).** The user gave the exact instruction `APPROVE IMPLEMENTATION`. Foundation PR #1 merged to `main` at `638de3d`; merge policy PR #2 at `3d602ba`; completed branches were deleted. User approved PC-ARCH-01: separate Matrix identity per group and browser device, one room per group. Current work is isolated on `codex/feature-matrix-gateway`. Gateway/history/E2EE verification gates remain open. Do not deploy or incur paid costs.
+**Phase 4 — Implementation (approved).** The user gave the exact instruction `APPROVE IMPLEMENTATION`. Foundation PR #1 merged to `main` at `638de3d`; merge policy PR #2 at `3d602ba`; completed branches were deleted. User approved PC-ARCH-03: one Matrix user per member/group, one Matrix device per browser device, one room per group. Current work is isolated on `codex/feature-matrix-gateway`. Gateway/history/E2EE verification gates remain open. Do not deploy or incur paid costs.
 
 ## Completed
 
@@ -42,35 +42,35 @@ This ledger is a navigation aid, not proof that code behaves as documented. Befo
 ## Current work
 
 - The Matrix gateway now has a Fastify proxy prototype. It verifies short-lived scoped credentials, rechecks membership and daily grants in PostgreSQL, decrypts only the matching identity's Matrix access token, restricts rooms and key-routing user IDs to that group, and filters timeline responses for `from_join`. This has unit/type coverage but no Synapse integration proof.
-- The gateway and group/device identity model are still incomplete: identity provisioning and room membership automation do not exist, many SDK routes need compatibility review, Synapse is not running here, and direct-network bypass and response filtering have not been adversarially tested. `/sync` carries opaque Olm messages; the selected separate identity per group/device scopes those messages by identity, but the gateway must still enforce every API path. See the [Matrix Client-Server API](https://spec.matrix.org/latest/client-server-api/) and [Synapse third-party rules callbacks](https://element-hq.github.io/synapse/latest/modules/third_party_rules_callbacks.html).
+- The gateway and membership/device identity model are still incomplete: identity provisioning and room membership automation do not exist, many SDK routes need compatibility review, Synapse is not running here, and direct-network bypass and response filtering have not been adversarially tested. `/sync` carries opaque Olm messages; the selected Matrix user per member/group isolates those messages by group, while the gateway must still enforce every browser-device grant. See the [Matrix Client-Server API](https://spec.matrix.org/latest/client-server-api/) and [matrix-js-sdk Crypto API](https://matrix-org.github.io/matrix-js-sdk/interfaces/crypto-api.CryptoApi.html).
 - Daily credential creation generates a per-group/date code, stores an Argon2id verifier and keyed fingerprint, and queues the code only in an AES-256-GCM encrypted outbox for owner email. The validation API checks active membership, a verified browser device, and a provisioned identity for that group before checking the current credential and recording a device/group grant. It does not enforce access to Matrix traffic.
 - Device registration creates a pending device record and sets an HttpOnly cookie. No device approval/recovery flow exists yet, so daily validation denies pending devices. Cookie lookup is scoped to the signed-in account and excludes revoked devices.
 - Owner email delivery is attempted during group creation. Failed/missing-provider delivery remains encrypted in the outbox; no retry worker or daily credential rotation job exists.
-- The Matrix SDK is installed but not connected. No Synapse room, Matrix user/device, gateway proxy, key-sharing, or chat path is implemented.
+- The Matrix SDK is installed but not connected. Synapse room/user/device provisioning, key-sharing, and chat are not implemented. The gateway proxy remains a prototype and is not connected to a running homeserver.
 - The app can render landing/dashboard/create-group routes. Google sign-in remains inactive without configured Google credentials; DB-backed flows need a running PostgreSQL instance and migrations.
 - Added durable revocable app sessions, Google OIDC state/nonce/PKCE validation, same-origin write checks, daily credential generation/Argon2id verifier utilities, timezone-aware calendar windows, and persistent group-creation rate buckets.
 - Generated the initial and follow-up PostgreSQL migrations. Migration execution is pending because Docker Desktop's daemon is unavailable in this environment.
 - Google credentials and deployment provider credentials are not present; integration structure can be implemented, but live OAuth/provider verification will need supplied credentials.
 - Docker Desktop is installed but its daemon is unavailable; local PostgreSQL migration execution has not been possible.
 - Exact free-tier provider remains unselected; no external resources created.
-- Added the `group_device_identities` schema mapping and changed the existing browser identifier to `platformDeviceId`; narrowed the gateway policy prototype to require matching app device, group, Matrix user, and Matrix device IDs. Synapse provisioning/proxy integration is not implemented.
-- User approved the group/device-scoped Matrix identity architecture. Architecture, database, requirements, and security docs record the choice and its remaining identity provisioning, history-filtering, and verification requirements.
+- Normalized Matrix identity mappings into one `group_member_identities` row per app membership and one `group_device_identities` row per browser device. Migration 0006 backfills the new relationship and resets device tokens for reprovisioning. Synapse provisioning/room membership integration is not implemented.
+- User approved PC-ARCH-03 after a cross-signing review: one Matrix user per member/group, distinct Matrix device/token per browser device. Architecture, database, requirements, and security docs record the revised choice and its remaining identity provisioning, history-filtering, and verification requirements.
 - Added the repository rule to create automated test cases for every new feature. CI/CD is recorded as a first-release readiness task.
 - User approved PC-ARCH-02: distinct Matrix access token per group/device identity, encrypted at rest with an external key; browser receives only a short-lived scoped gateway credential.
 - Added authenticated AES-256-GCM token-envelope helpers and scoped gateway JWT helpers with automated tests. Added an HTTP proxy prototype that uses the encrypted matching token upstream; identity provisioning is still required before traffic can succeed.
 
 ## Verification evidence
 
-- `npm run typecheck` — passed on 2026-12-28.
+- `npm run typecheck` — passed on 2026-12-28 after the PC-ARCH-03 policy fixture update.
 - `npm test` — passed, 4 files / 17 tests, on 2026-12-28.
 - `npm run lint` — passed on 2026-12-28.
 - `npm run build` — passed on 2026-12-28; generated routes include device registration and daily access validation.
 - `npm audit` — passed with zero vulnerabilities on 2026-12-28.
-- `npm run db:generate` — passed; generated schema migration files. `npm run db:migrate` — not run; local Docker daemon is unavailable.
+- `npm run db:generate` — passed with no schema changes after migration 0006 was generated. `npm run db:migrate` — not run; local Docker daemon is unavailable.
 - `npm run gateway:typecheck` — passed on 2026-12-28 for the scoped Fastify proxy.
 - No Synapse, PostgreSQL, Google OAuth, email, Matrix crypto, gateway proxy, or backup integration has been verified end-to-end.
 - Gateway smoke check — passed for local startup, `/healthz`, and same-origin CORS preflight using dummy configuration; no homeserver or database connection was attempted.
-- Gateway feature branch head `2cc8c21` adds scoped credentials and an HTTP proxy prototype; it remains open because identity provisioning, route coverage, and required security properties are incomplete or unverified.
+- Current feature branch includes the PC-ARCH-03 schema and policy update plus migration 0006. It remains open because identity provisioning, route coverage, and required security properties are incomplete or unverified.
 
 ## Blocking risks and decisions
 

@@ -23,24 +23,25 @@ describe("Matrix gateway authorization policy", () => {
 
   it("requires active membership and a current device grant", () => {
     const principal = { userId: "u1", deviceId: "d1", groupId: "g1", matrixUserId: "@pc_a:example.org", matrixDeviceId: "PC_D1" };
-    const base = { groupId: "g1", matrixUserId: "@pc_a:example.org", matrixDeviceId: "PC_D1", activeMember: true, deviceGrant: true, historyAccess: "from_join" as const, joinedAt: 100 };
+    const base = { userId: "u1", deviceId: "d1", groupId: "g1", matrixUserId: "@pc_a:example.org", matrixDeviceId: "PC_D1", activeMember: true, deviceGrant: true, historyAccess: "from_join" as const, joinedAt: 100 };
     expect(canAccessRoom(principal, base, 101)).toBe(true);
     expect(canAccessRoom(principal, { ...base, deviceGrant: false }, 101)).toBe(false);
     expect(canAccessRoom(principal, { ...base, activeMember: false }, 101)).toBe(false);
     expect(canAccessRoom({ ...principal, groupId: "g2" }, base, 101)).toBe(false);
+    expect(canAccessRoom({ ...principal, deviceId: "d2" }, base, 101)).toBe(false);
     expect(canAccessRoom({ ...principal, matrixUserId: "@pc_other:example.org" }, base, 101)).toBe(false);
     expect(canAccessRoom({ ...principal, matrixDeviceId: "PC_OTHER" }, base, 101)).toBe(false);
   });
 
   it("filters prior events unless owner granted all history", () => {
     const events = [{ origin_server_ts: 99 }, { origin_server_ts: 100 }, { origin_server_ts: 101 }];
-    const limited = { groupId: "g1", matrixUserId: "@pc_a:example.org", matrixDeviceId: "PC_D1", activeMember: true, deviceGrant: true, historyAccess: "from_join" as const, joinedAt: 100 };
+    const limited = { userId: "u1", deviceId: "d1", groupId: "g1", matrixUserId: "@pc_a:example.org", matrixDeviceId: "PC_D1", activeMember: true, deviceGrant: true, historyAccess: "from_join" as const, joinedAt: 100 };
     expect(filterRoomEvents(events, limited)).toEqual([{ origin_server_ts: 100 }, { origin_server_ts: 101 }]);
     expect(canAccessEvent({ ...limited, historyAccess: "all_history" }, 99)).toBe(true);
   });
 
   it("filters sync room sections to the bound group and its history grant", () => {
-    const policy = { groupId: "g1", matrixUserId: "@pc_a:example.org", matrixDeviceId: "PC_D1", activeMember: true, deviceGrant: true, historyAccess: "from_join" as const, joinedAt: 100 };
+    const policy = { userId: "u1", deviceId: "d1", groupId: "g1", matrixUserId: "@pc_a:example.org", matrixDeviceId: "PC_D1", activeMember: true, deviceGrant: true, historyAccess: "from_join" as const, joinedAt: 100 };
     const response = { rooms: { join: { "!g1:example.org": { timeline: { events: [{ origin_server_ts: 99 }, { origin_server_ts: 100 }] } }, "!g2:example.org": { timeline: { events: [{ origin_server_ts: 100 }] } } } } };
     expect(filterSyncResponse(response, "!g1:example.org", policy).rooms.join).toEqual({ "!g1:example.org": { timeline: { events: [{ origin_server_ts: 100 }] } } });
   });

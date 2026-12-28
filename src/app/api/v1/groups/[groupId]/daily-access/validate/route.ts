@@ -6,7 +6,7 @@ import { verifyDailyCode } from "@/lib/daily-code";
 import { createGatewayCredential } from "@/lib/gateway-credential";
 import { getDb } from "@/lib/db";
 import { env } from "@/lib/env";
-import { dailyCredentials, deviceGroupGrants, devices, groupDeviceIdentities, groupMemberships, groups } from "@/lib/db/schema";
+import { dailyCredentials, deviceGroupGrants, devices, groupDeviceIdentities, groupMemberIdentities, groupMemberships, groups } from "@/lib/db/schema";
 import { hasSameOrigin } from "@/lib/http";
 import { consumeLimit, privacyHash } from "@/lib/rate-limit";
 import { getSession } from "@/lib/session";
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ gr
   if (!device?.verifiedAt) return NextResponse.json({ error: "This device must be verified before it can access a group." }, { status: 403 });
   const [membership] = await db.select({ groupId: groups.id, status: groups.status, membershipStatus: groupMemberships.status }).from(groupMemberships).innerJoin(groups, eq(groups.id, groupMemberships.groupId)).where(and(eq(groups.id, groupId), eq(groups.status, "active"), eq(groupMemberships.status, "active"), eq(groupMemberships.userId, session.userId))).limit(1);
   if (!membership || membership.status !== "active" || membership.membershipStatus !== "active") return NextResponse.json({ error: "This account is not an active group member." }, { status: 403 });
-  const [identity] = await db.select({ id: groupDeviceIdentities.id, matrixUserId: groupDeviceIdentities.matrixUserId, matrixDeviceId: groupDeviceIdentities.matrixDeviceId, encryptedAccessToken: groupDeviceIdentities.encryptedAccessToken }).from(groupDeviceIdentities).where(and(eq(groupDeviceIdentities.groupId, groupId), eq(groupDeviceIdentities.deviceId, device.id), eq(groupDeviceIdentities.status, "provisioned"), isNull(groupDeviceIdentities.revokedAt))).limit(1);
+  const [identity] = await db.select({ id: groupDeviceIdentities.id, matrixUserId: groupMemberIdentities.matrixUserId, matrixDeviceId: groupDeviceIdentities.matrixDeviceId, encryptedAccessToken: groupDeviceIdentities.encryptedAccessToken }).from(groupDeviceIdentities).innerJoin(groupMemberIdentities, eq(groupMemberIdentities.id, groupDeviceIdentities.identityId)).where(and(eq(groupMemberIdentities.groupId, groupId), eq(groupMemberIdentities.userId, session.userId), eq(groupMemberIdentities.status, "provisioned"), isNull(groupMemberIdentities.revokedAt), eq(groupDeviceIdentities.deviceId, device.id), eq(groupDeviceIdentities.status, "provisioned"), isNull(groupDeviceIdentities.revokedAt))).limit(1);
   if (!identity?.encryptedAccessToken) return NextResponse.json({ error: "This device's secure group identity is not ready yet." }, { status: 503 });
   const now = new Date();
   const [credential] = await db.select().from(dailyCredentials).where(and(eq(dailyCredentials.groupId, groupId), lte(dailyCredentials.validFrom, now), gt(dailyCredentials.validUntil, now))).limit(1);
