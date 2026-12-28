@@ -15,6 +15,41 @@
       "when": 1798474537384,
       "tag": "0001_new_arachne",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798474986884,
+      "tag": "0002_dark_jamie_braddock",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798475830326,
+      "tag": "0003_shallow_paper_doll",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798476371342,
+      "tag": "0004_opposite_maria_hill",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798477330765,
+      "tag": "0005_chubby_spitfire",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798478142739,
+      "tag": "0006_graceful_blue_marvel",
+      "breakpoints": true
     }
   ]
 }

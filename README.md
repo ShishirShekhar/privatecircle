@@ -2,6 +2,19 @@
 
 PrivateCircle is a Google-authenticated group chat for private, end-to-end encrypted conversations. Each group has one continuing conversation room and a separate daily access password. A member must validate the current password on each device before that device can access that group. Owners control membership and decide whether each newly added member receives prior history.
 
+## Run locally
+
+1. Install packages with `npm install`.
+2. Copy `.env.example` to `.env.local`. Replace the app/session and encryption placeholders with unique random values, then enter your Google OAuth web client ID and secret.
+3. In Google Cloud, authorize `http://localhost:3000/auth/google/callback` as a redirect URI.
+4. Start the local app database with `docker compose --env-file .env.local up -d app-db`. The example `DATABASE_URL` matches the Compose service's local-only password.
+5. Apply the app schema with `npm run db:migrate`.
+6. Generate the local Synapse config and secrets with `npm run matrix:setup`.
+7. Start Synapse and its separate database with `docker compose --env-file .env.local up -d synapse-db synapse`. The homeserver config under `.local/synapse` is local-only and ignored by Git. Federation and public registration are disabled.
+8. Start PrivateCircle with `npm run dev` and open `http://localhost:3000`.
+
+If `.env.local` changes while the server is running, restart `npm run dev` so Next.js reloads the environment. The email provider is optional for local sign-in and group creation; Synapse is needed for chat integration.
+
 ## Current product decisions
 
 - Responsive web app only; Google sign-in; any Google account may register and create groups.

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const userStatus = pgEnum("user_status", ["active", "deletion_pending", "deleted"]);
@@ -34,14 +35,15 @@ export const sessions = pgTable("sessions", {
 export const devices = pgTable("devices", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  matrixDeviceId: text("matrix_device_id").notNull(),
+  platformDeviceId: text("platform_device_id").notNull(),
+  cookieHash: text("cookie_hash").unique(),
   label: text("label").notNull(),
   verifiedAt: timestamp("verified_at", { withTimezone: true }),
   verificationMethod: text("verification_method"),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [uniqueIndex("devices_user_matrix_uq").on(table.userId, table.matrixDeviceId)]);
+}, (table) => [uniqueIndex("devices_user_platform_id_uq").on(table.userId, table.platformDeviceId)]);
 
 export const groups = pgTable("groups", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -61,6 +63,33 @@ export const groups = pgTable("groups", {
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 }, (table) => [index("groups_lifecycle_idx").on(table.status, table.scheduledDeletionAt)]);
 
+export const groupMemberIdentities = pgTable("group_member_identities", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  matrixUserId: text("matrix_user_id").notNull().unique(),
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  provisionedAt: timestamp("provisioned_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, (table) => [uniqueIndex("group_member_identity_group_user_uq").on(table.groupId, table.userId)]);
+
+export const groupDeviceIdentities = pgTable("group_device_identities", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  identityId: uuid("identity_id").notNull().references(() => groupMemberIdentities.id, { onDelete: "cascade" }),
+  deviceId: uuid("device_id").notNull().references(() => devices.id, { onDelete: "cascade" }),
+  matrixDeviceId: text("matrix_device_id").notNull(),
+  encryptedAccessToken: text("encrypted_access_token"),
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  provisionedAt: timestamp("provisioned_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, (table) => [
+  uniqueIndex("group_device_identity_identity_device_uq").on(table.identityId, table.deviceId),
+  uniqueIndex("group_device_identity_matrix_device_uq").on(table.identityId, table.matrixDeviceId),
+  index("group_device_identity_device_status_idx").on(table.deviceId, table.status),
+]);
+
 export const groupMemberships = pgTable("group_memberships", {
   id: uuid("id").defaultRandom().primaryKey(),
   groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
@@ -71,7 +100,7 @@ export const groupMemberships = pgTable("group_memberships", {
   joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
   removedAt: timestamp("removed_at", { withTimezone: true }),
   invitedByUserId: uuid("invited_by_user_id").references(() => users.id, { onDelete: "set null" }),
-}, (table) => [uniqueIndex("group_memberships_group_user_uq").on(table.groupId, table.userId), index("group_memberships_user_status_idx").on(table.userId, table.status)]);
+}, (table) => [uniqueIndex("group_memberships_active_group_user_uq").on(table.groupId, table.userId).where(sql`${table.status} = 'active'`), index("group_memberships_user_status_idx").on(table.userId, table.status)]);
 
 export const dailyCredentials = pgTable("daily_group_credentials", {
   id: uuid("id").defaultRandom().primaryKey(),

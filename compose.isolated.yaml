@@ -1,0 +1,47 @@
+# Isolated deployment overlay — removes all host ports from PostgreSQL and Synapse.
+# Browsers can reach only the authorization gateway; Synapse stays strictly on matrix_internal.
+# Validate locally with: docker compose -f compose.yaml -f compose.isolated.yaml config
+services:
+  app-db:
+    ports: !reset []
+    networks: !override
+      - app_internal
+
+  synapse-db:
+    ports: !reset []
+    networks: !override
+      - matrix_internal
+
+  synapse:
+    ports: !reset []
+    networks: !override
+      - matrix_internal
+
+  gateway:
+    image: node:22-alpine
+    restart: unless-stopped
+    working_dir: /app
+    command: ["npx", "tsx", "services/gateway/src/index.ts"]
+    depends_on:
+      app-db:
+        condition: service_healthy
+      synapse:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      GATEWAY_SIGNING_SECRET: ${GATEWAY_SIGNING_SECRET}
+      MATRIX_TOKEN_ENCRYPTION_KEY: ${MATRIX_TOKEN_ENCRYPTION_KEY}
+      MATRIX_TOKEN_ENCRYPTION_KEY_ID: ${MATRIX_TOKEN_ENCRYPTION_KEY_ID:-v1}
+      SYNAPSE_INTERNAL_URL: http://synapse:8008
+      APP_ORIGIN: ${APP_ORIGIN}
+      GATEWAY_HOST: "0.0.0.0"
+      GATEWAY_PORT: ${GATEWAY_PORT:-4100}
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-4100}:${GATEWAY_PORT:-4100}"
+    networks:
+      - edge
+      - app_internal
+      - matrix_internal
+
+networks:
+  edge:

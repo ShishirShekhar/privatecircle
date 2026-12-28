@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { groupMemberships, groups } from "@/lib/db/schema";
+import { dailyCredentials, emailDeliveries, groupMemberships, groups, users } from "@/lib/db/schema";
+import { codeFingerprint, dailyWindow, generateDailyCode, hashDailyCode } from "@/lib/daily-code";
+import { decryptEmailPayload, encryptEmailPayload, sendEmail } from "@/lib/email-outbox";
 import { hasSameOrigin } from "@/lib/http";
 import { consumeLimit, privacyHash } from "@/lib/rate-limit";
 import { getSession } from "@/lib/session";
@@ -30,10 +33,25 @@ export async function POST(request: NextRequest) {
   if (!parsed.success || !validTimezone(parsed.data?.timezone ?? "")) return NextResponse.json({ error: "Check the group details and timezone." }, { status: 400 });
 
   const db = getDb();
-  const [group] = await db.transaction(async (tx) => {
+  let code = "";
+  for (let attempt = 0; attempt < 5; attempt++) {
+    code = generateDailyCode();
+    const [collision] = await db.select({ id: dailyCredentials.id }).from(dailyCredentials).where(eq(dailyCredentials.fingerprint, codeFingerprint(code))).limit(1);
+    if (!collision) break;
+    if (attempt === 4) return NextResponse.json({ error: "Could not safely create a unique daily code. Try again." }, { status: 503 });
+  }
+  const window = dailyWindow(new Date(), parsed.data.timezone);
+  const verifier = await hashDailyCode(code);
+  const [createdGroup, delivery] = await db.transaction(async (tx) => {
     const [created] = await tx.insert(groups).values({ name: parsed.data.name, description: parsed.data.description, timezone: parsed.data.timezone, avatarKind: parsed.data.avatarKind, ownerUserId: session.userId }).returning();
     await tx.insert(groupMemberships).values({ groupId: created.id, userId: session.userId, role: "owner", historyAccess: "all_history" });
-    return [created];
+    const [owner] = await tx.select({ email: users.email }).from(users).where(eq(users.id, session.userId)).limit(1);
+    await tx.insert(dailyCredentials).values({ groupId: created.id, localDate: window.localDate, timezoneSnapshot: window.timezone, validFrom: window.validFrom, validUntil: window.validUntil, verifier, fingerprint: codeFingerprint(code), status: "current" });
+    const encryptedPayload = encryptEmailPayload({ to: owner.email, subject: `Today's access code for ${created.name}`, text: `Group: ${created.name}\nDate: ${window.localDate} (${window.timezone})\nCode: ${code}\nExpires: ${window.validUntil.toISOString()}\n\nShare privately with group members. Do not post publicly.` });
+    const [mail] = await tx.insert(emailDeliveries).values({ kind: "daily_group_code", groupId: created.id, recipientUserId: session.userId, recipientEmail: owner.email, dedupeKey: `daily-code:${created.id}:${window.localDate}:${session.userId}`, encryptedPayload, expiresAt: window.validUntil }).returning({ id: emailDeliveries.id, encryptedPayload: emailDeliveries.encryptedPayload });
+    return [created, mail];
   });
-  return NextResponse.json({ group: { id: group.id, name: group.name, status: group.status, roomReady: false } }, { status: 201 });
+  const outcome = await sendEmail(decryptEmailPayload(delivery.encryptedPayload!));
+  await db.update(emailDeliveries).set({ status: outcome.sent ? "sent" : "pending", sentAt: outcome.sent ? new Date() : null, providerMessageId: outcome.sent ? outcome.id : null, attemptCount: 1, lastErrorCode: outcome.sent ? null : outcome.reason, encryptedPayload: outcome.sent ? null : delivery.encryptedPayload }).where(eq(emailDeliveries.id, delivery.id));
+  return NextResponse.json({ group: { id: createdGroup.id, name: createdGroup.name, status: createdGroup.status, roomReady: false }, dailyCodeEmail: outcome.sent ? "sent" : "queued" }, { status: 201 });
 }

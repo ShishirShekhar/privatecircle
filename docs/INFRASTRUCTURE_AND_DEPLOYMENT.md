@@ -17,7 +17,13 @@ India-based free-tier beta for approximately 100 total users. User requires stri
 
 ## Docker model
 
-Local review/development may use Docker Compose for app, gateway, Synapse, two DBs, and worker. Production-like beta requires persistent volumes or managed durable data services. Secrets are injected from environment/secret store; no hardcoded credentials. Synapse admin listener is not public.
+- Local review/development uses `compose.yaml` (loopback-only `127.0.0.1` bindings for `app-db` and `synapse`, zero host ports for `synapse-db`, dedicated `internal: true` networks `app_internal` and `matrix_internal`).
+- Isolated deployment uses `compose.yaml` overlaid with `compose.isolated.yaml`:
+  - `app-db`, `synapse-db`, and `synapse` publish **zero** host ports (`ports: !reset []`).
+  - `synapse` and `synapse-db` attach **only** to `matrix_internal` (`internal: true`); `app-db` attaches **only** to `app_internal` (`internal: true`).
+  - Only `gateway` bridges `edge` → `app_internal` / `matrix_internal`, reaching Synapse via `http://synapse:8008`.
+  - Validate the merged topology with `docker compose -f compose.yaml -f compose.isolated.yaml config`.
+- Production-like beta requires persistent volumes or managed durable data services. Secrets are injected from environment/secret store; no hardcoded credentials. Synapse admin listener is not public.
 
 ## Free-tier feasibility
 
@@ -31,7 +37,7 @@ These are examples, not a selected stack. A $0 beta might combine free providers
 
 ## Environment configuration
 
-Implementation must later create `.env.example` (documentation-phase restriction means not created here) for public site URL, Google OIDC client ID/secret, app DB URL, Synapse URL/internal token, gateway signing secret, email API key/from address, job encryption key, backup credentials, and rate-limit settings. Use separate credentials per environment and a secrets manager or protected platform settings.
+Keep `.env.example` current for public site URL, Google OIDC client ID/secret, app DB URL, private Synapse URL/admin token, gateway signing secret, Matrix-token encryption key and key ID, email API key/from address, job encryption key, backup credentials, and rate-limit settings. Use separate credentials per environment and a secrets manager or protected platform settings. The Matrix-token encryption key must be available only to the app backend and gateway, never the browser.
 
 ## Network and hardening
 

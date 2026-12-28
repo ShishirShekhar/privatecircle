@@ -15,7 +15,15 @@
 
 ### `devices`
 
-`id PK`, `user_id FK`, `matrix_device_id`, `label`, `verified_at`, `verification_method`, `last_seen_at`, `revoked_at`, `created_at`. Unique `(user_id, matrix_device_id)`. No private keys.
+`id PK`, `user_id FK`, browser `cookie_hash`, `label`, `verified_at`, `verification_method`, `last_seen_at`, `revoked_at`, `created_at`. Browser device identity is independent of Matrix identities. No private keys.
+
+### `group_member_identities`
+
+`id PK`, `group_id FK`, `user_id FK`, `matrix_user_id UNIQUE`, `status`, `created_at`, `provisioned_at`, `revoked_at`. Unique `(group_id, user_id)`. Each active PrivateCircle membership gets one Matrix user identity for that group.
+
+### `group_device_identities`
+
+`id PK`, `identity_id FK`, `device_id FK`, `matrix_device_id`, nullable `encrypted_access_token`, `status`, `created_at`, `provisioned_at`, `revoked_at`. Unique `(identity_id, device_id)` and `(identity_id, matrix_device_id)`. Each row maps one browser device to a Matrix device and access token under its member's group identity. The Matrix access token is encrypted with AES-256-GCM using a 32-byte key held outside the database; the ciphertext envelope records its key version. The raw upstream token and all private keys stay off the browser.
 
 ### `groups`
 
@@ -62,6 +70,10 @@
 ```mermaid
 erDiagram
   USERS ||--o{ DEVICES : owns
+  USERS ||--o{ GROUP_MEMBER_IDENTITIES : maps
+  GROUPS ||--o{ GROUP_MEMBER_IDENTITIES : scopes
+  GROUP_MEMBER_IDENTITIES ||--o{ GROUP_DEVICE_IDENTITIES : has
+  DEVICES ||--o{ GROUP_DEVICE_IDENTITIES : maps
   USERS ||--o{ GROUP_MEMBERSHIPS : joins
   GROUPS ||--o{ GROUP_MEMBERSHIPS : has
   GROUPS ||--o{ GROUP_INVITATIONS : issues

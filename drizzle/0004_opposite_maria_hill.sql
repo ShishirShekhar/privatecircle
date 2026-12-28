@@ -1,0 +1,1 @@
+ALTER TABLE "group_device_identities" ADD COLUMN "encrypted_access_token" text;
