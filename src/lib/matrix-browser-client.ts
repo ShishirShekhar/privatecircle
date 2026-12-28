@@ -70,6 +70,7 @@ export async function createEncryptedGroupClient(params: MatrixConnectionParams)
       userId: params.matrixUserId,
       deviceId: params.matrixDeviceId,
       useAuthorizationHeader: true,
+      disableVoip: true,
       cryptoCallbacks: {
         getSecretStorageKey: async ({ keys }) => {
           const rawKey = holder.client ? transientRecoveryKeys.get(holder.client) : undefined;
