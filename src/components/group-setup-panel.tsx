@@ -14,6 +14,8 @@ type Props = {
   identityReady: boolean;
   roomReady: boolean;
   dailyCodeReady: boolean;
+  emailConfigured: boolean;
+  latestEmailStatus: "pending" | "sending" | "sent" | "failed" | "expired" | null;
   accessStatus: "blocked" | "required" | "valid" | "expired";
   localDate: string | null;
   validUntil: string | null;
@@ -102,7 +104,29 @@ export function GroupSetupPanel(props: Props) {
     );
   }
 
+  async function generateTodayCode() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch(`/api/v1/groups/${props.groupId}/daily-access/rotate`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { error?: string; emailStatus?: string; localDate?: string };
+      if (!res.ok) throw new Error(data.error ?? "Could not generate today's code.");
+      setNotice(
+        data.emailStatus === "sent"
+          ? `Today's code (${data.localDate}) was generated and emailed to owners/admins.`
+          : `Today's code (${data.localDate}) was generated and queued in the encrypted local outbox (email provider not configured).`,
+      );
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not generate today's code.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const canProvision = props.deviceStatus === "verified" && (!props.identityReady || (!props.roomReady && props.role === "owner"));
+  const canGenerateCode = !props.dailyCodeReady && (props.role === "owner" || props.role === "admin");
   const canEnterCode = props.deviceStatus === "verified" && props.identityReady && props.roomReady && props.dailyCodeReady;
 
   return (
@@ -115,7 +139,9 @@ export function GroupSetupPanel(props: Props) {
               ? "Device verification required."
               : !props.identityReady || !props.roomReady
                 ? "Matrix room setup pending."
-                : "Today's group code required."}
+                : !props.dailyCodeReady
+                  ? "Today's daily code is not ready yet."
+                  : "Today's group code required."}
         </strong>
         <br />
         {unlockedUntil
@@ -124,7 +150,11 @@ export function GroupSetupPanel(props: Props) {
             ? "Register and verify this browser device before provisioning Matrix access or entering today's group code."
             : !props.identityReady || !props.roomReady
               ? "Provision this device's isolated Matrix identity and encrypted room so the daily-access gateway can verify traffic."
-              : "Enter the current daily group code shared by the owner or an admin to authorize this device for today."}
+              : !props.dailyCodeReady
+                ? "The previous day's code expired at midnight in this group's timezone. Generate today's code to queue it for the owner and admins."
+                : props.emailConfigured
+                  ? "Enter the current daily group code emailed to the owner/admins to authorize this device for today."
+                  : "Enter today's daily group code. No RESEND_API_KEY is configured locally, so pending code emails stay encrypted in email_deliveries (run `npm run dev:outbox` in your terminal to read your local code)."}
       </section>
 
       {error && <p role="alert" className="form-error" style={{ margin: 0 }}>{error}</p>}
@@ -140,6 +170,14 @@ export function GroupSetupPanel(props: Props) {
         <div>
           <button className="button" disabled={busy} onClick={provisionGroup}>
             {busy ? "Provisioning…" : !props.roomReady && props.role === "owner" ? "Initialize Matrix room & device" : "Provision this device"}
+          </button>
+        </div>
+      )}
+
+      {canGenerateCode && (
+        <div>
+          <button className="button" disabled={busy} onClick={generateTodayCode}>
+            {busy ? "Generating…" : "Generate today's code"}
           </button>
         </div>
       )}

@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { GroupSetupPanel } from "@/components/group-setup-panel";
 import { getDb } from "@/lib/db";
-import { dailyCredentials, deviceGroupGrants, groupDeviceIdentities, groupMemberIdentities, groupMemberships, groups } from "@/lib/db/schema";
+import { dailyCredentials, deviceGroupGrants, emailDeliveries, groupDeviceIdentities, groupMemberIdentities, groupMemberships, groups } from "@/lib/db/schema";
 import { DEVICE_COOKIE_NAME, deriveDeviceStatus, deriveGroupGateStatus, getCurrentDevice } from "@/lib/device-auth";
 import { env } from "@/lib/env";
 import { getSession } from "@/lib/session";
@@ -70,6 +70,12 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
 
   const roomReady = Boolean(row.group.matrixRoomId);
   const dailyCodeReady = Boolean(credential);
+  const [latestMail] = await db
+    .select({ status: emailDeliveries.status })
+    .from(emailDeliveries)
+    .where(and(eq(emailDeliveries.groupId, groupId), eq(emailDeliveries.kind, "daily_group_code"), eq(emailDeliveries.recipientUserId, session.userId)))
+    .orderBy(desc(emailDeliveries.createdAt))
+    .limit(1);
   const accessStatus = deriveGroupGateStatus({
     deviceStatus,
     identityReady,
@@ -88,6 +94,8 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
       identityReady={identityReady}
       roomReady={roomReady}
       dailyCodeReady={dailyCodeReady}
+      emailConfigured={Boolean(env.RESEND_API_KEY)}
+      latestEmailStatus={latestMail?.status ?? null}
       accessStatus={accessStatus}
       localDate={credential?.localDate ?? null}
       validUntil={credential?.validUntil.toISOString() ?? null}
@@ -99,6 +107,7 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
       <p>Matrix identity: {identityReady ? "Provisioned" : "Not provisioned yet"}</p>
       <p>Encrypted room: {roomReady ? "Initialized" : "Pending owner setup"}</p>
       <p>Daily password: {credential ? `Active for ${credential.localDate} (expires ${credential.validUntil.toLocaleString()})` : "Not ready yet"}</p>
+      <p>Code email delivery: {latestMail ? (latestMail.status === "sent" ? "Sent" : `${latestMail.status} (${env.RESEND_API_KEY ? "awaiting retry" : "no RESEND_API_KEY configured"})`) : "None queued yet"}</p>
       <p>Members: managed by the owner</p>
     </section>
   </main>;
