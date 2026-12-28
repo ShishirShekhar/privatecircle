@@ -26,6 +26,7 @@ export type CryptoHealth = {
 };
 
 const activeClientLocks = new Map<string, Promise<void>>();
+const transientRecoveryKeys = new WeakMap<MatrixClient, Uint8Array<ArrayBuffer>>();
 
 /** Fast preflight check so a stopped gateway fails immediately instead of hanging inside WASM init. */
 export async function checkGatewayHealth(gatewayOrigin: string, timeoutMs = 4_000): Promise<void> {
@@ -62,13 +63,23 @@ export async function createEncryptedGroupClient(params: MatrixConnectionParams)
   try {
     await checkGatewayHealth(params.gatewayOrigin);
     const sdk = await import("matrix-js-sdk");
+    const holder: { client: MatrixClient | null } = { client: null };
     const client = sdk.createClient({
       baseUrl: params.gatewayOrigin,
       accessToken: params.gatewayCredential,
       userId: params.matrixUserId,
       deviceId: params.matrixDeviceId,
       useAuthorizationHeader: true,
+      cryptoCallbacks: {
+        getSecretStorageKey: async ({ keys }) => {
+          const rawKey = holder.client ? transientRecoveryKeys.get(holder.client) : undefined;
+          if (!rawKey) return null;
+          const keyId = Object.keys(keys)[0];
+          return keyId ? [keyId, rawKey] : null;
+        },
+      },
     });
+    holder.client = client;
 
     await client.initRustCrypto({
       useIndexedDB: true,
@@ -130,11 +141,16 @@ export async function setupRecoveryKeyAndBackup(client: MatrixClient): Promise<{
   if (!recoveryKey.encodedPrivateKey) {
     throw new Error("Could not generate an encoded recovery key.");
   }
-  await crypto.bootstrapSecretStorage({
-    createSecretStorageKey: async () => recoveryKey,
-    setupNewKeyBackup: true,
-    setupNewSecretStorage: true,
-  });
+  transientRecoveryKeys.set(client, recoveryKey.privateKey);
+  try {
+    await crypto.bootstrapSecretStorage({
+      createSecretStorageKey: async () => recoveryKey,
+      setupNewKeyBackup: true,
+      setupNewSecretStorage: true,
+    });
+  } finally {
+    transientRecoveryKeys.delete(client);
+  }
   return { encodedRecoveryKey: recoveryKey.encodedPrivateKey };
 }
 
