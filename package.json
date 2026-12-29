@@ -1,6 +1,16 @@
 {
   "name": "privatecircle",
   "version": "0.1.0",
+  "description": "End-to-end encrypted group chat with Google OIDC, daily per-group access codes, and a scoped Matrix authorization gateway.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/ShishirShekhar/privatecircle#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShishirShekhar/privatecircle.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ShishirShekhar/privatecircle/issues"
+  },
   "private": true,
   "engines": {
     "node": ">=22.0.0"
