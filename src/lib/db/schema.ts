@@ -173,3 +173,9 @@ export const auditEvents = pgTable("security_audit_events", {
   safeMetadata: jsonb("safe_metadata").$type<Record<string, string | number | boolean | null>>().notNull().default({}),
   occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index("audit_events_occurred_idx").on(table.occurredAt)]);
+
+export const notificationPreferences = pgTable("notification_preferences", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  browserNotificationsEnabled: boolean("browser_notifications_enabled").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
