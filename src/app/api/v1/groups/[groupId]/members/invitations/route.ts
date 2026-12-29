@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
@@ -6,6 +6,7 @@ import { auditEvents, emailDeliveries, groupMemberships, groups, invitations } f
 import { extractRequestId } from "@/lib/device-auth";
 import { decryptEmailPayload, encryptEmailPayload, sendEmail } from "@/lib/email-outbox";
 import { env } from "@/lib/env";
+import { MAX_GROUP_MEMBERS, canAddGroupMember } from "@/lib/group-management";
 import { hasSameOrigin } from "@/lib/http";
 import {
   INVITATION_TTL_MS,
@@ -58,6 +59,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ gr
   }
   if (!canManageMembers(membership.role)) {
     return NextResponse.json({ error: "Only the group owner can invite members." }, { status: 403 });
+  }
+
+  const [countRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(groupMemberships)
+    .where(and(eq(groupMemberships.groupId, groupId), eq(groupMemberships.status, "active")));
+  if (!canAddGroupMember(countRow?.count ?? 0)) {
+    return NextResponse.json({ error: `Groups are limited to ${MAX_GROUP_MEMBERS} active members.` }, { status: 409 });
   }
 
   const emailNormalized = normalizeEmail(parsed.data.email);

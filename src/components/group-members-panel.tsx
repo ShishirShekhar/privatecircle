@@ -39,7 +39,7 @@ export function GroupMembersPanel({
   const [email, setEmail] = useState("");
   const [historyAccess, setHistoryAccess] = useState<"from_join" | "all_history">("from_join");
   const [busy, setBusy] = useState(false);
-  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [actionKey, setActionKey] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -85,7 +85,7 @@ export function GroupMembersPanel({
     );
     if (!confirmed) return;
 
-    setRemovingId(member.userId);
+    setActionKey(`remove:${member.userId}`);
     setError("");
     setNotice("");
     try {
@@ -97,7 +97,48 @@ export function GroupMembersPanel({
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not remove member.");
     } finally {
-      setRemovingId(null);
+      setActionKey(null);
+    }
+  }
+
+  async function handleMemberUpdate(
+    member: MemberItem,
+    patch: { role?: "admin" | "member"; historyAccess?: "from_join" | "all_history" },
+  ) {
+    setActionKey(`update:${member.userId}`);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch(`/api/v1/groups/${groupId}/members/${member.userId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Could not update member.");
+      setNotice(`Updated ${member.displayName}.`);
+      await refreshMembers();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update member.");
+    } finally {
+      setActionKey(null);
+    }
+  }
+
+  async function handleRevokeInvitation(invitation: PendingInvitationItem) {
+    setActionKey(`revoke-invite:${invitation.id}`);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch(`/api/v1/groups/${groupId}/invitations/${invitation.id}`, { method: "DELETE" });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Could not revoke invitation.");
+      setNotice(`Revoked invitation for ${invitation.email}.`);
+      await refreshMembers();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not revoke invitation.");
+    } finally {
+      setActionKey(null);
     }
   }
 
@@ -106,7 +147,7 @@ export function GroupMembersPanel({
       <div>
         <h2 style={{ margin: 0 }}>Members</h2>
         <p style={{ marginTop: 4, fontSize: 13 }}>
-          {members.length} active {members.length === 1 ? "member" : "members"}
+          {members.length} / 100 active {members.length === 1 ? "member" : "members"}
         </p>
       </div>
 
@@ -114,43 +155,67 @@ export function GroupMembersPanel({
       {notice && <p role="status" style={{ margin: 0, color: "#116b4b", fontSize: 13 }}>{notice}</p>}
 
       <div style={{ display: "grid", gap: 10 }}>
-        {members.map((member) => (
-          <div
-            key={member.userId}
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 12,
-              flexWrap: "wrap",
-              padding: "10px 12px",
-              border: "1px solid var(--line)",
-              borderRadius: 12,
-            }}
-          >
-            <div>
-              <strong style={{ fontSize: 14 }}>
-                {member.displayName}
-                {member.userId === currentUserId ? " (you)" : ""}
-              </strong>
-              <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
-                Role: {member.role}
-                {member.historyAccess ? ` · History: ${member.historyAccess === "all_history" ? "All history" : "From join"}` : ""}
+        {members.map((member) => {
+          const memberBusy = actionKey === `remove:${member.userId}` || actionKey === `update:${member.userId}`;
+          return (
+            <div
+              key={member.userId}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 12,
+                flexWrap: "wrap",
+                padding: "10px 12px",
+                border: "1px solid var(--line)",
+                borderRadius: 12,
+              }}
+            >
+              <div>
+                <strong style={{ fontSize: 14 }}>
+                  {member.displayName}
+                  {member.userId === currentUserId ? " (you)" : ""}
+                </strong>
+                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
+                  Role: {member.role}
+                  {member.historyAccess ? ` · History: ${member.historyAccess === "all_history" ? "All history" : "From join"}` : ""}
+                </div>
               </div>
+              {isOwner && member.role !== "owner" && member.userId !== currentUserId && (
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <select
+                    aria-label={`History access for ${member.displayName}`}
+                    value={member.historyAccess ?? "from_join"}
+                    disabled={memberBusy}
+                    onChange={(e) => handleMemberUpdate(member, { historyAccess: e.target.value as "from_join" | "all_history" })}
+                    style={{ padding: "6px 8px", border: "1px solid var(--line)", borderRadius: 8, fontSize: 12, background: "white" }}
+                  >
+                    <option value="from_join">From join</option>
+                    <option value="all_history">All history</option>
+                  </select>
+                  <button
+                    className="button secondary"
+                    type="button"
+                    disabled={memberBusy}
+                    onClick={() => handleMemberUpdate(member, { role: member.role === "admin" ? "member" : "admin" })}
+                    style={{ padding: "6px 12px", fontSize: 12 }}
+                  >
+                    {member.role === "admin" ? "Demote" : "Make admin"}
+                  </button>
+                  <button
+                    className="button secondary"
+                    type="button"
+                    disabled={memberBusy}
+                    onClick={() => handleRemove(member)}
+                    style={{ padding: "6px 12px", fontSize: 12 }}
+                  >
+                    {actionKey === `remove:${member.userId}` ? "Removing…" : "Remove"}
+                  </button>
+                </div>
+              )}
             </div>
-            {isOwner && member.role !== "owner" && member.userId !== currentUserId && (
-              <button
-                className="button secondary"
-                type="button"
-                disabled={removingId === member.userId}
-                onClick={() => handleRemove(member)}
-                style={{ padding: "6px 12px", fontSize: 12 }}
-              >
-                {removingId === member.userId ? "Removing…" : "Remove"}
-              </button>
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {isOwner && (
@@ -191,10 +256,24 @@ export function GroupMembersPanel({
             <div style={{ borderTop: "1px solid var(--line)", paddingTop: 14, display: "grid", gap: 8 }}>
               <h3 style={{ margin: 0, fontSize: 14 }}>Pending invitations</h3>
               {invitations.map((inv) => (
-                <div key={inv.id} style={{ fontSize: 12, color: "var(--muted)" }}>
-                  <strong style={{ color: "var(--ink)" }}>{inv.email}</strong> ·{" "}
-                  {inv.historyAccess === "all_history" ? "All history" : "From join"} · expires{" "}
-                  {new Date(inv.expiresAt).toLocaleString()}
+                <div
+                  key={inv.id}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 12, color: "var(--muted)" }}
+                >
+                  <div>
+                    <strong style={{ color: "var(--ink)" }}>{inv.email}</strong> ·{" "}
+                    {inv.historyAccess === "all_history" ? "All history" : "From join"} · expires{" "}
+                    {new Date(inv.expiresAt).toLocaleString()}
+                  </div>
+                  <button
+                    className="button secondary"
+                    type="button"
+                    disabled={actionKey === `revoke-invite:${inv.id}`}
+                    onClick={() => handleRevokeInvitation(inv)}
+                    style={{ padding: "4px 10px", fontSize: 11 }}
+                  >
+                    {actionKey === `revoke-invite:${inv.id}` ? "Revoking…" : "Revoke"}
+                  </button>
                 </div>
               ))}
             </div>

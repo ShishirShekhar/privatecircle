@@ -1,8 +1,9 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { auditEvents, groupMemberships, groups, invitations, users } from "@/lib/db/schema";
 import { extractRequestId } from "@/lib/device-auth";
+import { canAddGroupMember } from "@/lib/group-management";
 import { hasSameOrigin } from "@/lib/http";
 import { canAcceptInvitation, hashInvitationToken } from "@/lib/invitations";
 import { getSession } from "@/lib/session";
@@ -59,6 +60,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ to
       .limit(1);
     if (!group || group.status !== "active") return { ok: false as const, reason: "group_unavailable" as const };
 
+    // Serialize member-cap check on the group row so concurrent accepts cannot exceed 100 members.
+    await tx.execute(sql`select id from groups where id = ${invitation!.groupId} for update`);
+    const [countRow] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(groupMemberships)
+      .where(and(eq(groupMemberships.groupId, invitation!.groupId), eq(groupMemberships.status, "active")));
+    if (!canAddGroupMember(countRow?.count ?? 0)) {
+      return { ok: false as const, reason: "member_cap_reached" as const };
+    }
+
     await tx
       .update(invitations)
       .set({ acceptedAt: now })
@@ -90,7 +101,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ to
   });
 
   if (!outcome.ok) {
-    const status = outcome.reason === "not_found" ? 404 : outcome.reason === "expired" ? 410 : outcome.reason === "already_accepted" ? 409 : outcome.reason === "group_unavailable" ? 423 : 403;
+    const status = outcome.reason === "not_found" ? 404 : outcome.reason === "expired" ? 410 : outcome.reason === "already_accepted" || outcome.reason === "member_cap_reached" ? 409 : outcome.reason === "group_unavailable" ? 423 : 403;
     return NextResponse.json({ error: "Invitation cannot be accepted.", code: outcome.reason }, { status });
   }
 
