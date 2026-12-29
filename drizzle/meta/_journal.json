@@ -50,6 +50,13 @@
       "when": 1798478142739,
       "tag": "0006_graceful_blue_marvel",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798520296697,
+      "tag": "0007_stiff_brood",
+      "breakpoints": true
     }
   ]
 }

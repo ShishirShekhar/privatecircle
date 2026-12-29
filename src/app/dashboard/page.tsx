@@ -20,7 +20,7 @@ export default async function DashboardPage() {
     .from(groupMemberships).innerJoin(groups, eq(groups.id, groupMemberships.groupId))
     .where(eq(groupMemberships.userId, session.userId)).orderBy(desc(groups.lastMessageAt));
   return <main className="dashboard-page">
-    <header className="dashboard-nav"><Link className="brand" href="/"><span className="brand-mark">PC</span>privatecircle</Link><div className="profile"><Link className="text-button" href="/devices">Devices</Link><span className="profile-avatar">{session.email[0]?.toUpperCase()}</span><span>{session.email}</span><form action="/auth/logout" method="post"><button className="text-button">Sign out</button></form></div></header>
+    <header className="dashboard-nav"><Link className="brand" href="/"><span className="brand-mark">PC</span>privatecircle</Link><div className="profile"><Link className="text-button" href="/devices">Devices</Link><Link className="text-button" href="/notifications">Alerts</Link><Link className="text-button" href="/settings">Settings</Link><Link className="text-button" href="/security">Security</Link><span className="profile-avatar">{session.email[0]?.toUpperCase()}</span><span>{session.email}</span><form action="/auth/logout" method="post"><button className="text-button">Sign out</button></form></div></header>
     <section className="dashboard-main">
       <div className="dashboard-heading"><div><span className="eyebrow">Your private spaces</span><h1>Good to see you.</h1><p>Choose a circle or make a new one for your people.</p></div><Link className="button" href="/groups/new">＋ Create group</Link></div>
       <div className="status-callout" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
