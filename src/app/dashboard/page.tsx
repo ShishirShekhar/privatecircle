@@ -16,7 +16,7 @@ export default async function DashboardPage() {
   const jar = await cookies();
   const currentDevice = await getCurrentDevice(db, session.userId, jar.get(DEVICE_COOKIE_NAME)?.value);
   const deviceStatus = currentDevice ? deriveDeviceStatus(currentDevice) : "unregistered";
-  const memberships = await db.select({ id: groups.id, name: groups.name, description: groups.description, timezone: groups.timezone, role: groupMemberships.role, status: groups.status, lastMessageAt: groups.lastMessageAt })
+  const memberships = await db.select({ id: groups.id, name: groups.name, description: groups.description, timezone: groups.timezone, role: groupMemberships.role, status: groups.status, warningSentAt: groups.warningSentAt, lastMessageAt: groups.lastMessageAt })
     .from(groupMemberships).innerJoin(groups, eq(groups.id, groupMemberships.groupId))
     .where(eq(groupMemberships.userId, session.userId)).orderBy(desc(groups.lastMessageAt));
   return <main className="dashboard-page">
@@ -34,7 +34,7 @@ export default async function DashboardPage() {
         </span>
         <Link className="text-button" href="/devices">{deviceStatus === "verified" ? "Manage devices →" : "Set up device →"}</Link>
       </div>
-      {memberships.length ? <div className="group-grid">{memberships.map((group) => <Link className="group-tile" href={`/groups/${group.id}`} key={group.id}><span className="group-avatar">✳</span><div className="group-tile-title">{group.name}</div><div className="group-tile-copy">{group.status === "deletion_pending" ? "Access locked · inside 14-day restore window" : group.status === "deleted" ? "Deleted group" : group.description || "A private group conversation"}</div><div className="group-tile-meta"><span>{group.role}</span><span>{group.status === "active" ? group.timezone : group.status.replaceAll("_", " ")}</span></div></Link>)}</div> : <div className="empty-state"><div className="empty-symbol">◌</div><h2>Your circles will show up here</h2><p>Create a group, or open an invitation from someone you know.</p><Link className="button" href="/groups/new">Create your first group</Link></div>}
+      {memberships.length ? <div className="group-grid">{memberships.map((group) => <Link className="group-tile" href={`/groups/${group.id}`} key={group.id}><span className="group-avatar">✳</span><div className="group-tile-title">{group.name}</div><div className="group-tile-copy">{group.status === "deletion_pending" ? "Access locked · inside 14-day restore window" : group.status === "deleted" ? "Deleted group" : group.warningSentAt ? "Inactive 30+ days · send a message to keep active" : group.description || "A private group conversation"}</div><div className="group-tile-meta"><span>{group.role}</span><span>{group.status === "active" ? (group.warningSentAt ? "Warning" : group.timezone) : group.status.replaceAll("_", " ")}</span></div></Link>)}</div> : <div className="empty-state"><div className="empty-symbol">◌</div><h2>Your circles will show up here</h2><p>Create a group, or open an invitation from someone you know.</p><Link className="button" href="/groups/new">Create your first group</Link></div>}
     </section>
   </main>;
 }
