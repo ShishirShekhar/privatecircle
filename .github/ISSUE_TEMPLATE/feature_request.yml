@@ -1,0 +1,25 @@
+name: Feature request
+description: Propose a new feature or improvement for PrivateCircle
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or goal
+      description: What problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the desired behavior and any UI/API changes.
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Privacy & security impact
+      description: Does this affect E2EE, gateway authorization, daily codes, or metadata visibility?
+    validations:
+      required: true
