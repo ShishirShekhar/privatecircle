@@ -286,6 +286,26 @@ app.route({
       payload.one_time_keys = filterMatrixUserMap(payload.one_time_keys, allowed);
     }
 
+    if (
+      decision.routeClass === "room_send" &&
+      request.method === "PUT" &&
+      upstreamResponse.ok &&
+      path.includes("/send/m.room.encrypted/")
+    ) {
+      database
+        .query(
+          `update groups
+              set last_message_at = now(),
+                  warning_sent_at = null,
+                  scheduled_deletion_at = null
+            where id = $1 and status = 'active'`,
+          [claims.groupId],
+        )
+        .catch(() => {
+          request.log.warn({ groupId: claims.groupId }, "Failed to record message activity timestamp");
+        });
+    }
+
     reply.header("cache-control", "no-store").header("content-type", responseType);
     return reply.code(upstreamResponse.status).send(payload);
   },

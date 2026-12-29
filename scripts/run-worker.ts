@@ -13,6 +13,7 @@ async function tick() {
     JSON.stringify({
       event: "worker_cycle",
       rotation: result.rotation,
+      inactivity: result.inactivity,
       email: result.email,
       at: new Date().toISOString(),
     }),

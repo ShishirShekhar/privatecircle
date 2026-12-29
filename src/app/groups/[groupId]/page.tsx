@@ -141,6 +141,14 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
     : [];
 
   return <main className="form-page"><div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 45 }}><Link href="/dashboard" className="back-link" style={{ marginBottom: 0 }}>← Back to circles</Link>{isOwner && <Link href={`/groups/${groupId}/settings`} className="text-button" style={{ fontSize: 13 }}>Group settings →</Link>}</div><span className="eyebrow">Private group · {row.role}</span><h1>{row.group.name}</h1><p className="form-intro" style={{ marginBottom: 24 }}>{row.group.description || "A private group conversation"}</p>
+    {row.group.warningSentAt && (
+      <section className="security-note" style={{ margin: "0 0 18px" }}>
+        <strong>Inactivity warning:</strong> No messages have been sent for 30+ days.{" "}
+        {row.group.scheduledDeletionAt
+          ? `Access will be locked on ${row.group.scheduledDeletionAt.toLocaleDateString()} unless a message is sent.`
+          : "Send a message to reset the inactivity timer."}
+      </section>
+    )}
     <GroupSetupPanel
       groupId={groupId}
       role={row.role}
