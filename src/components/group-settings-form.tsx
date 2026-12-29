@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
+type TransferCandidate = { userId: string; displayName: string; role: "admin" | "member" };
+
 type Props = {
   groupId: string;
   initialName: string;
@@ -11,6 +13,7 @@ type Props = {
   initialAvatarKind: "leaf" | "sun" | "moon" | "spark";
   status: "active" | "deletion_pending" | "deleted";
   restoreUntil: string | null;
+  transferCandidates: TransferCandidate[];
 };
 
 export function GroupSettingsForm(props: Props) {
@@ -20,7 +23,9 @@ export function GroupSettingsForm(props: Props) {
   const [timezone, setTimezone] = useState(props.initialTimezone);
   const [avatarKind, setAvatarKind] = useState(props.initialAvatarKind);
   const [confirmName, setConfirmName] = useState("");
-  const [busy, setBusy] = useState<"save" | "delete" | "restore" | null>(null);
+  const [transferTargetId, setTransferTargetId] = useState(props.transferCandidates[0]?.userId ?? "");
+  const [transferConfirmName, setTransferConfirmName] = useState("");
+  const [busy, setBusy] = useState<"save" | "delete" | "restore" | "transfer" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -90,6 +95,28 @@ export function GroupSettingsForm(props: Props) {
     }
   }
 
+  async function transferOwnership(event: React.FormEvent) {
+    event.preventDefault();
+    if (!transferTargetId) return;
+    setBusy("transfer");
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch(`/api/v1/groups/${props.groupId}/ownership-transfer`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ targetUserId: transferTargetId, confirmName: transferConfirmName }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Could not transfer ownership.");
+      router.push(`/groups/${props.groupId}`);
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not transfer ownership.");
+      setBusy(null);
+    }
+  }
+
   return (
     <div style={{ display: "grid", gap: 20 }}>
       {error && <p role="alert" className="form-error" style={{ margin: 0 }}>{error}</p>}
@@ -154,6 +181,46 @@ export function GroupSettingsForm(props: Props) {
             <button className="button form-submit" type="submit" disabled={busy === "save"}>
               {busy === "save" ? "Saving…" : "Save settings"}
             </button>
+          </form>
+
+          <form className="group-form feature" style={{ marginTop: 0 }} onSubmit={transferOwnership}>
+            <h2 style={{ margin: "0 0 8px" }}>Transfer ownership</h2>
+            {props.transferCandidates.length === 0 ? (
+              <p style={{ margin: 0, fontSize: 13 }}>Add at least one active member before transferring ownership.</p>
+            ) : (
+              <>
+                <p style={{ margin: "0 0 12px", fontSize: 13 }}>
+                  The selected member becomes the owner, and your role changes to admin.
+                </p>
+                <label>
+                  New owner
+                  <select value={transferTargetId} onChange={(e) => setTransferTargetId(e.target.value)} required>
+                    {props.transferCandidates.map((c) => (
+                      <option key={c.userId} value={c.userId}>
+                        {c.displayName} ({c.role})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Type <strong>{props.initialName}</strong> to confirm transfer
+                  <input
+                    value={transferConfirmName}
+                    onChange={(e) => setTransferConfirmName(e.target.value)}
+                    placeholder={props.initialName}
+                    required
+                    autoComplete="off"
+                  />
+                </label>
+                <button
+                  className="button secondary form-submit"
+                  type="submit"
+                  disabled={busy === "transfer" || transferConfirmName.trim() !== props.initialName.trim()}
+                >
+                  {busy === "transfer" ? "Transferring…" : "Transfer ownership"}
+                </button>
+              </>
+            )}
           </form>
 
           <form className="group-form security-note" style={{ margin: 0, maxWidth: "none" }} onSubmit={initiateDelete}>

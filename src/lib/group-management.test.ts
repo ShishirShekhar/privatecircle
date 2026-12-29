@@ -6,6 +6,7 @@ import {
   canInitiateGroupDelete,
   canRestoreGroup,
   canRevokeInvitation,
+  canTransferOwnership,
   canUpdateGroupSettings,
   canUpdateMember,
   isValidIanaTimezone,
@@ -70,5 +71,23 @@ describe("group management rules", () => {
     expect(canRevokeInvitation({ actorRole: "admin", acceptedAt: null, revokedAt: null })).toEqual({ allowed: false, reason: "not_owner" });
     expect(canRevokeInvitation({ actorRole: "owner", acceptedAt: now, revokedAt: null })).toEqual({ allowed: false, reason: "already_accepted" });
     expect(canRevokeInvitation({ actorRole: "owner", acceptedAt: null, revokedAt: now })).toEqual({ allowed: false, reason: "already_revoked" });
+  });
+
+  it("validates ownership transfer strictly", () => {
+    const base = {
+      actorRole: "owner",
+      actorUserId: "u1",
+      groupStatus: "active" as const,
+      groupName: "Core Team",
+      confirmName: "Core Team",
+      targetUserId: "u2",
+      targetStatus: "active",
+    };
+    expect(canTransferOwnership(base)).toEqual({ allowed: true });
+    expect(canTransferOwnership({ ...base, actorRole: "admin" })).toEqual({ allowed: false, reason: "not_owner" });
+    expect(canTransferOwnership({ ...base, groupStatus: "deletion_pending" })).toEqual({ allowed: false, reason: "group_unavailable" });
+    expect(canTransferOwnership({ ...base, confirmName: "wrong" })).toEqual({ allowed: false, reason: "confirmation_mismatch" });
+    expect(canTransferOwnership({ ...base, targetUserId: "u1" })).toEqual({ allowed: false, reason: "invalid_target" });
+    expect(canTransferOwnership({ ...base, targetStatus: "removed" })).toEqual({ allowed: false, reason: "invalid_target" });
   });
 });
