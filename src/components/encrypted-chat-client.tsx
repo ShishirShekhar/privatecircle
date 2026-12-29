@@ -1,35 +1,64 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import {
   createEncryptedGroupClient,
+  editEncryptedGroupMessage,
   extractRoomMessages,
+  extractRoomPresence,
+  extractRoomTypingUsers,
   inspectCryptoHealth,
+  redactGroupMessage,
   sendEncryptedGroupMessage,
+  sendEncryptedReaction,
+  sendLatestReadReceipt,
+  sendTypingIndicator,
   setupRecoveryKeyAndBackup,
   stopClientSafely,
   tryBootstrapCrossSigning,
   type CryptoHealth,
   type MatrixConnectionParams,
+  type RoomMemberPresence,
 } from "@/lib/matrix-browser-client";
-import type { ChatTimelineMessage } from "@/lib/matrix-browser-utils";
+import {
+  filterDecryptedMessages,
+  formatContentFreeNotification,
+  formatPresenceLabel,
+  QUICK_REACTIONS,
+  type ChatTimelineMessage,
+} from "@/lib/matrix-browser-utils";
 
 type ConnectionPhase = "initializing" | "syncing" | "ready" | "error";
 
 export function EncryptedChatClient({
   connection,
+  groupName,
+  browserNotificationsEnabled,
   onLock,
 }: {
   connection: MatrixConnectionParams;
+  groupName: string;
+  browserNotificationsEnabled: boolean;
   onLock: () => void;
 }) {
   const clientRef = useRef<MatrixClient | null>(null);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isTypingRef = useRef(false);
+  const initialSyncDoneRef = useRef(false);
+  const notifiedIdsRef = useRef<Set<string>>(new Set());
+
   const [phase, setPhase] = useState<ConnectionPhase>("initializing");
   const [error, setError] = useState("");
   const [messages, setMessages] = useState<ChatTimelineMessage[]>([]);
+  const [presenceList, setPresenceList] = useState<RoomMemberPresence[]>([]);
+  const [typingUsers, setTypingUsers] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [replyTo, setReplyTo] = useState<ChatTimelineMessage | null>(null);
+  const [editing, setEditing] = useState<ChatTimelineMessage | null>(null);
+  const [confirmRedactId, setConfirmRedactId] = useState<string | null>(null);
   const [health, setHealth] = useState<CryptoHealth>({
     rustCryptoReady: false,
     roomEncrypted: false,
@@ -42,9 +71,14 @@ export function EncryptedChatClient({
   const [settingUpRecovery, setSettingUpRecovery] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
+  const visibleMessages = useMemo(() => filterDecryptedMessages(messages, searchQuery), [messages, searchQuery]);
+  const messageById = useMemo(() => new Map(messages.map((m) => [m.eventId, m])), [messages]);
+
   useEffect(() => {
     let cancelled = false;
     let activeClient: MatrixClient | null = null;
+    initialSyncDoneRef.current = false;
+    notifiedIdsRef.current.clear();
 
     async function start() {
       setPhase("initializing");
@@ -59,9 +93,39 @@ export function EncryptedChatClient({
         activeClient = client;
         clientRef.current = client;
 
+        const maybeNotify = (nextMessages: ChatTimelineMessage[]) => {
+          if (!browserNotificationsEnabled || !initialSyncDoneRef.current) {
+            for (const msg of nextMessages) notifiedIdsRef.current.add(msg.eventId);
+            return;
+          }
+          if (typeof window === "undefined" || typeof Notification === "undefined") return;
+          if (!document.hidden || Notification.permission !== "granted") return;
+
+          const hasNewIncoming = nextMessages.some(
+            (msg) => !msg.isMine && !msg.isRedacted && !notifiedIdsRef.current.has(msg.eventId),
+          );
+          for (const msg of nextMessages) notifiedIdsRef.current.add(msg.eventId);
+          if (hasNewIncoming) {
+            const payload = formatContentFreeNotification(groupName);
+            new Notification(payload.title, { body: payload.body });
+          }
+        };
+
+        const refreshRoom = () => {
+          if (cancelled) return;
+          const next = extractRoomMessages(client, connection.matrixRoomId, connection.matrixUserId);
+          setMessages(next);
+          setPresenceList(extractRoomPresence(client, connection.matrixRoomId, connection.matrixUserId));
+          setTypingUsers(extractRoomTypingUsers(client, connection.matrixRoomId, connection.matrixUserId));
+          maybeNotify(next);
+          if (typeof document !== "undefined" && !document.hidden) {
+            void sendLatestReadReceipt(client, connection.matrixRoomId, connection.matrixUserId);
+          }
+        };
+
         const refreshView = async () => {
           if (cancelled) return;
-          setMessages(extractRoomMessages(client, connection.matrixRoomId, connection.matrixUserId));
+          refreshRoom();
           const currentHealth = await inspectCryptoHealth(client, connection.matrixRoomId);
           if (!cancelled) setHealth(currentHealth);
         };
@@ -71,6 +135,7 @@ export function EncryptedChatClient({
           if (syncState === sdk.SyncState.Prepared || syncState === sdk.SyncState.Syncing) {
             setPhase("ready");
             void refreshView();
+            initialSyncDoneRef.current = true;
           } else if (syncState === sdk.SyncState.Error) {
             setError("Lost connection to the Matrix authorization gateway.");
           }
@@ -78,16 +143,31 @@ export function EncryptedChatClient({
 
         client.on(sdk.RoomEvent.Timeline, (_event, room) => {
           if (cancelled || room?.roomId !== connection.matrixRoomId) return;
-          setMessages(extractRoomMessages(client, connection.matrixRoomId, connection.matrixUserId));
+          refreshRoom();
+        });
+
+        client.on(sdk.RoomEvent.Receipt, (_event, room) => {
+          if (cancelled || room?.roomId !== connection.matrixRoomId) return;
+          refreshRoom();
+        });
+
+        client.on(sdk.RoomMemberEvent.Typing, () => {
+          if (cancelled) return;
+          setTypingUsers(extractRoomTypingUsers(client, connection.matrixRoomId, connection.matrixUserId));
+        });
+
+        client.on(sdk.UserEvent.Presence, () => {
+          if (cancelled) return;
+          setPresenceList(extractRoomPresence(client, connection.matrixRoomId, connection.matrixUserId));
         });
 
         client.on(sdk.MatrixEventEvent.Decrypted, () => {
           if (cancelled) return;
-          setMessages(extractRoomMessages(client, connection.matrixRoomId, connection.matrixUserId));
+          refreshRoom();
         });
 
         setPhase("syncing");
-        await client.startClient({ initialSyncLimit: 30 });
+        await client.startClient({ initialSyncLimit: 50 });
       } catch (cause) {
         if (!cancelled) {
           setPhase("error");
@@ -99,10 +179,32 @@ export function EncryptedChatClient({
     void start();
     return () => {
       cancelled = true;
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      if (activeClient && isTypingRef.current) {
+        void sendTypingIndicator(activeClient, connection.matrixRoomId, false);
+        isTypingRef.current = false;
+      }
       clientRef.current = null;
       stopClientSafely(activeClient);
     };
-  }, [connection, retryCount]);
+  }, [connection, retryCount, groupName, browserNotificationsEnabled]);
+
+  function handleDraftChange(value: string) {
+    setDraft(value);
+    const client = clientRef.current;
+    if (!client || phase !== "ready") return;
+    if (value.trim() && !isTypingRef.current) {
+      isTypingRef.current = true;
+      void sendTypingIndicator(client, connection.matrixRoomId, true);
+    }
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    typingTimeoutRef.current = setTimeout(() => {
+      if (clientRef.current && isTypingRef.current) {
+        isTypingRef.current = false;
+        void sendTypingIndicator(clientRef.current, connection.matrixRoomId, false);
+      }
+    }, 4_000);
+  }
 
   async function handleSend(event: React.FormEvent) {
     event.preventDefault();
@@ -111,13 +213,48 @@ export function EncryptedChatClient({
     setSending(true);
     setError("");
     try {
-      await sendEncryptedGroupMessage(client, connection.matrixRoomId, draft);
+      if (editing) {
+        await editEncryptedGroupMessage(client, connection.matrixRoomId, editing.eventId, draft);
+        setEditing(null);
+      } else {
+        await sendEncryptedGroupMessage(client, connection.matrixRoomId, draft, { replyToEventId: replyTo?.eventId ?? null });
+        setReplyTo(null);
+      }
       setDraft("");
+      if (isTypingRef.current) {
+        isTypingRef.current = false;
+        void sendTypingIndicator(client, connection.matrixRoomId, false);
+      }
       setMessages(extractRoomMessages(client, connection.matrixRoomId, connection.matrixUserId));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Message could not be encrypted and sent.");
     } finally {
       setSending(false);
+    }
+  }
+
+  async function handleReaction(targetEventId: string, key: string) {
+    const client = clientRef.current;
+    if (!client) return;
+    setError("");
+    try {
+      await sendEncryptedReaction(client, connection.matrixRoomId, targetEventId, key);
+      setMessages(extractRoomMessages(client, connection.matrixRoomId, connection.matrixUserId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Reaction could not be sent.");
+    }
+  }
+
+  async function handleRedact(targetEventId: string) {
+    const client = clientRef.current;
+    if (!client) return;
+    setError("");
+    try {
+      await redactGroupMessage(client, connection.matrixRoomId, targetEventId);
+      setConfirmRedactId(null);
+      setMessages(extractRoomMessages(client, connection.matrixRoomId, connection.matrixUserId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Message could not be deleted.");
     }
   }
 
@@ -190,6 +327,24 @@ export function EncryptedChatClient({
         </div>
       )}
 
+      {phase === "ready" && presenceList.length > 0 && (
+        <section style={{ display: "flex", gap: 8, flexWrap: "wrap", fontSize: 12, color: "var(--muted)" }} aria-label="Member presence">
+          {presenceList.map((member) => (
+            <span
+              key={member.userId}
+              style={{
+                padding: "4px 10px",
+                borderRadius: 999,
+                background: member.presence === "online" ? "#e5f6ef" : "#f2f4f3",
+                color: member.presence === "online" ? "#116b4b" : "#516059",
+              }}
+            >
+              {member.displayName} · {formatPresenceLabel(member.presence)}
+            </span>
+          ))}
+        </section>
+      )}
+
       {phase === "ready" && (
         <section className="feature" style={{ display: "flex", gap: 10, flexWrap: "wrap", padding: 14 }}>
           {!health.keyBackupActive && (
@@ -204,7 +359,7 @@ export function EncryptedChatClient({
           )}
           {crossSigningNote === "uia_required" && (
             <span style={{ fontSize: 12, color: "#65552f", alignSelf: "center" }}>
-              Homeserver requires interactive auth for cross-signing upload (tracked as the next gateway compatibility item).
+              Homeserver requires interactive auth for cross-signing upload (tracked as a follow-up compatibility item).
             </span>
           )}
         </section>
@@ -220,37 +375,182 @@ export function EncryptedChatClient({
         </section>
       )}
 
-      <section className="feature" style={{ display: "grid", gap: 12, minHeight: 240, maxHeight: 420, overflowY: "auto" }}>
-        {messages.length === 0 ? (
+      {phase === "ready" && (
+        <div style={{ display: "grid", gap: 4 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search decrypted messages on this device…"
+              aria-label="Search decrypted messages locally"
+              style={{ flex: 1, padding: "8px 12px", border: "1px solid #d9e2db", borderRadius: 999, background: "white", fontSize: 13 }}
+            />
+            {searchQuery && (
+              <button className="text-button" type="button" onClick={() => setSearchQuery("")} style={{ fontSize: 12, padding: "4px 8px" }}>
+                Clear
+              </button>
+            )}
+          </div>
+          <span style={{ fontSize: 11, color: "var(--muted)" }}>
+            Searched locally in browser memory — never sent to the server.
+            {searchQuery.trim() ? ` (${visibleMessages.length} match${visibleMessages.length === 1 ? "" : "es"})` : ""}
+          </span>
+        </div>
+      )}
+
+      <section className="feature" style={{ display: "grid", gap: 12, minHeight: 240, maxHeight: 460, overflowY: "auto" }}>
+        {visibleMessages.length === 0 ? (
           <p style={{ color: "var(--muted)", fontSize: 13 }}>
-            {phase === "ready" ? "No decrypted messages yet. Send the first encrypted message below." : "Waiting for encrypted room sync…"}
+            {searchQuery.trim()
+              ? "No decrypted messages on this device match your search."
+              : phase === "ready"
+                ? "No decrypted messages yet. Send the first encrypted message below."
+                : "Waiting for encrypted room sync…"}
           </p>
         ) : (
-          messages.map((message) => (
-            <div
-              key={message.eventId}
-              className={message.isMine ? "bubble mine" : "bubble"}
-              style={{ marginTop: 0, opacity: message.decryptionError ? 0.75 : 1 }}
-            >
-              <div style={{ fontSize: 10, opacity: 0.75, marginBottom: 4 }}>
-                {message.isMine ? "You" : message.sender} · {new Date(message.timestamp).toLocaleTimeString()}
+          visibleMessages.map((message) => {
+            const replied = message.replyToEventId ? messageById.get(message.replyToEventId) : undefined;
+            const canAct = phase === "ready" && health.roomEncrypted && !message.isRedacted && !message.decryptionError;
+            return (
+              <div
+                key={message.eventId}
+                className={message.isMine ? "bubble mine" : "bubble"}
+                style={{ marginTop: 0, opacity: message.decryptionError || message.isRedacted ? 0.72 : 1 }}
+              >
+                <div style={{ fontSize: 10, opacity: 0.75, marginBottom: 4 }}>
+                  {message.isMine ? "You" : message.sender} · {new Date(message.timestamp).toLocaleTimeString()}
+                  {message.edited ? " · edited" : ""}
+                  {message.isMine && message.readByCount ? ` · seen by ${message.readByCount}` : ""}
+                </div>
+                {replied && (
+                  <div style={{ fontSize: 11, opacity: 0.8, borderLeft: "2px solid currentColor", paddingLeft: 8, marginBottom: 6 }}>
+                    Replying to: {replied.body.slice(0, 80)}
+                  </div>
+                )}
+                <div style={{ fontStyle: message.isRedacted ? "italic" : "normal" }}>{message.body}</div>
+                {message.reactions && message.reactions.length > 0 && (
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                    {message.reactions.map((r) => (
+                      <button
+                        key={r.key}
+                        type="button"
+                        onClick={() => void handleReaction(message.eventId, r.key)}
+                        style={{
+                          fontSize: 11,
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          border: "1px solid rgba(0,0,0,0.12)",
+                          background: r.reactedByMe ? "rgba(17,107,75,0.15)" : "rgba(255,255,255,0.7)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {r.key} {r.count}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {canAct && (
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 6, fontSize: 11 }}>
+                    <button type="button" className="text-button" style={{ padding: 0, fontSize: 11 }} onClick={() => { setEditing(null); setReplyTo(message); }}>
+                      Reply
+                    </button>
+                    {message.isMine && (
+                      <>
+                        <button
+                          type="button"
+                          className="text-button"
+                          style={{ padding: 0, fontSize: 11 }}
+                          onClick={() => {
+                            setReplyTo(null);
+                            setEditing(message);
+                            setDraft(message.body);
+                          }}
+                        >
+                          Edit
+                        </button>
+                        {confirmRedactId === message.eventId ? (
+                          <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                            <span>Recipients may already have copied this.</span>
+                            <button type="button" className="text-button" style={{ padding: 0, fontSize: 11, color: "#9b2c2c" }} onClick={() => void handleRedact(message.eventId)}>
+                              Confirm delete
+                            </button>
+                            <button type="button" className="text-button" style={{ padding: 0, fontSize: 11 }} onClick={() => setConfirmRedactId(null)}>
+                              Cancel
+                            </button>
+                          </span>
+                        ) : (
+                          <button type="button" className="text-button" style={{ padding: 0, fontSize: 11 }} onClick={() => setConfirmRedactId(message.eventId)}>
+                            Delete
+                          </button>
+                        )}
+                      </>
+                    )}
+                    <span style={{ display: "inline-flex", gap: 4 }}>
+                      {QUICK_REACTIONS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          aria-label={`React with ${emoji}`}
+                          onClick={() => void handleReaction(message.eventId, emoji)}
+                          style={{ border: "none", background: "transparent", cursor: "pointer", padding: "0 2px", fontSize: 12 }}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </span>
+                  </div>
+                )}
               </div>
-              <div>{message.body}</div>
-            </div>
-          ))
+            );
+          })
         )}
       </section>
+
+      {typingUsers.length > 0 && (
+        <div style={{ fontSize: 12, color: "var(--muted)", marginTop: -8 }}>
+          {typingUsers.join(", ")} {typingUsers.length === 1 ? "is" : "are"} typing…
+        </div>
+      )}
+
+      {(replyTo || editing) && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "8px 12px", borderRadius: 12, background: "#eef5f1", fontSize: 12 }}>
+          <span>
+            {editing ? `Editing: ${editing.body.slice(0, 80)}` : `Replying to: ${replyTo?.body.slice(0, 80)}`}
+          </span>
+          <button
+            type="button"
+            className="text-button"
+            style={{ padding: 0, fontSize: 12 }}
+            onClick={() => {
+              setEditing(null);
+              setReplyTo(null);
+              if (editing) setDraft("");
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
 
       <form onSubmit={handleSend} style={{ display: "flex", gap: 10 }}>
         <input
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={health.roomEncrypted ? "Write an encrypted message…" : "Waiting for encryption confirmation…"}
+          onChange={(e) => handleDraftChange(e.target.value)}
+          placeholder={
+            !health.roomEncrypted
+              ? "Waiting for encryption confirmation…"
+              : editing
+                ? "Update your message…"
+                : replyTo
+                  ? "Write an encrypted reply…"
+                  : "Write an encrypted message…"
+          }
           disabled={phase !== "ready" || !health.roomEncrypted || sending}
           style={{ flex: 1, padding: "12px 14px", border: "1px solid #d9e2db", borderRadius: 999, background: "white" }}
         />
         <button className="button" type="submit" disabled={phase !== "ready" || !health.roomEncrypted || sending || !draft.trim()}>
-          {sending ? "Sending…" : "Send"}
+          {sending ? "Sending…" : editing ? "Save edit" : "Send"}
         </button>
       </form>
     </div>
