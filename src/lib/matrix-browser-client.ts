@@ -7,6 +7,8 @@ import {
   buildTextMessageContent,
   buildTimelineMessages,
   cryptoDatabasePrefixFor,
+  extractUiaFlowStages,
+  filterAndValidateRoomKeysJson,
   type ChatTimelineMessage,
 } from "@/lib/matrix-browser-utils";
 
@@ -266,26 +268,96 @@ export async function setupRecoveryKeyAndBackup(client: MatrixClient): Promise<{
   return { encodedRecoveryKey: recoveryKey.encodedPrivateKey };
 }
 
+export type CrossSigningResult = {
+  status: "ready" | "uia_required" | "failed";
+  uiaStages?: string[];
+};
+
 /**
- * Attempts Matrix cross-signing bootstrap. Reports honestly when Synapse requires UIA
- * (which is handled as a separate verification gate).
+ * Attempts Matrix cross-signing bootstrap. Reports exact UIA stages honestly when Synapse
+ * requires interactive auth (which must never store or expose Matrix passwords in the app).
  */
-export async function tryBootstrapCrossSigning(client: MatrixClient): Promise<"ready" | "uia_required" | "failed"> {
+export async function tryBootstrapCrossSigning(client: MatrixClient): Promise<CrossSigningResult> {
   const crypto = client.getCrypto();
-  if (!crypto) return "failed";
-  if (await crypto.isCrossSigningReady().catch(() => false)) return "ready";
+  if (!crypto) return { status: "failed" };
+  if (await crypto.isCrossSigningReady().catch(() => false)) return { status: "ready" };
   try {
     await crypto.bootstrapCrossSigning({
       authUploadDeviceSigningKeys: async (makeRequest) => {
         await makeRequest({});
       },
     });
-    return (await crypto.isCrossSigningReady().catch(() => false)) ? "ready" : "failed";
+    return { status: (await crypto.isCrossSigningReady().catch(() => false)) ? "ready" : "failed" };
   } catch (error) {
-    const httpStatus = (error as { httpStatus?: number; data?: { flows?: unknown } } | null)?.httpStatus;
-    if (httpStatus === 401) return "uia_required";
-    return "failed";
+    const httpStatus = (error as { httpStatus?: number } | null)?.httpStatus;
+    if (httpStatus === 401) {
+      return { status: "uia_required", uiaStages: extractUiaFlowStages(error) };
+    }
+    return { status: "failed" };
   }
+}
+
+/**
+ * Restores Megolm session keys from encrypted Matrix key backup using the user's encoded
+ * recovery key. The decoded key stays strictly in transient browser memory for this call.
+ */
+export async function restoreFromRecoveryKey(
+  client: MatrixClient,
+  encodedRecoveryKey: string,
+): Promise<{ imported: number; total: number }> {
+  const crypto = client.getCrypto();
+  if (!crypto) throw new Error("End-to-end encryption is not initialized.");
+  const { decodeRecoveryKey } = await import("matrix-js-sdk/lib/crypto-api/recovery-key");
+  const trimmed = encodedRecoveryKey.trim();
+  if (!trimmed) throw new Error("Enter your recovery key first.");
+  let rawKey: Uint8Array<ArrayBuffer>;
+  try {
+    rawKey = decodeRecoveryKey(trimmed);
+  } catch {
+    throw new Error("Recovery key format is invalid.");
+  }
+  transientRecoveryKeys.set(client, rawKey);
+  try {
+    await crypto.loadSessionBackupPrivateKeyFromSecretStorage();
+    const result = await crypto.restoreKeyBackup();
+    return { imported: result.imported, total: result.total };
+  } finally {
+    transientRecoveryKeys.delete(client);
+  }
+}
+
+/**
+ * Exports Megolm room keys strictly for one group room so an authorized `all_history`
+ * member can receive past session keys client-side without server involvement.
+ */
+export async function exportGroupRoomKeys(
+  client: MatrixClient,
+  roomId: string,
+): Promise<{ json: string; count: number }> {
+  const crypto = client.getCrypto();
+  if (!crypto) throw new Error("End-to-end encryption is not initialized.");
+  const allKeys = await crypto.exportRoomKeys();
+  const roomKeys = allKeys.filter((entry) => entry.room_id === roomId);
+  if (roomKeys.length === 0) {
+    throw new Error("No decrypted Megolm session keys exist locally for this room yet.");
+  }
+  return { json: JSON.stringify(roomKeys, null, 2), count: roomKeys.length };
+}
+
+/**
+ * Imports Megolm room keys from a JSON export strictly scoped to this room into the local
+ * browser Rust/WASM crypto store. Rejects files containing keys for any other room.
+ */
+export async function importGroupRoomKeys(
+  client: MatrixClient,
+  rawJson: string,
+  expectedRoomId: string,
+): Promise<{ imported: number }> {
+  const crypto = client.getCrypto();
+  if (!crypto) throw new Error("End-to-end encryption is not initialized.");
+  const validated = filterAndValidateRoomKeysJson(rawJson, expectedRoomId);
+  await crypto.importRoomKeys(validated as unknown as Parameters<typeof crypto.importRoomKeys>[0]);
+  return { imported: validated.length };
 }
 
 export function extractRoomMessages(client: MatrixClient, roomId: string, currentUserId: string): ChatTimelineMessage[] {

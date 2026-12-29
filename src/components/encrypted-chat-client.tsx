@@ -5,11 +5,14 @@ import type { MatrixClient } from "matrix-js-sdk";
 import {
   createEncryptedGroupClient,
   editEncryptedGroupMessage,
+  exportGroupRoomKeys,
   extractRoomMessages,
   extractRoomPresence,
   extractRoomTypingUsers,
+  importGroupRoomKeys,
   inspectCryptoHealth,
   redactGroupMessage,
+  restoreFromRecoveryKey,
   sendEncryptedGroupMessage,
   sendEncryptedReaction,
   sendLatestReadReceipt,
@@ -67,8 +70,13 @@ export function EncryptedChatClient({
     keyBackupActive: false,
   });
   const [crossSigningNote, setCrossSigningNote] = useState<"idle" | "ready" | "uia_required" | "failed">("idle");
+  const [uiaStages, setUiaStages] = useState<string[]>([]);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
   const [settingUpRecovery, setSettingUpRecovery] = useState(false);
+  const [showKeyTools, setShowKeyTools] = useState(false);
+  const [restoreInput, setRestoreInput] = useState("");
+  const [keyToolBusy, setKeyToolBusy] = useState(false);
+  const [keyToolNotice, setKeyToolNotice] = useState("");
   const [retryCount, setRetryCount] = useState(0);
 
   const visibleMessages = useMemo(() => filterDecryptedMessages(messages, searchQuery), [messages, searchQuery]);
@@ -279,8 +287,72 @@ export function EncryptedChatClient({
     if (!client) return;
     setError("");
     const result = await tryBootstrapCrossSigning(client);
-    setCrossSigningNote(result);
+    setCrossSigningNote(result.status);
+    setUiaStages(result.uiaStages ?? []);
     setHealth(await inspectCryptoHealth(client, connection.matrixRoomId));
+  }
+
+  async function handleRestoreBackup(event: React.FormEvent) {
+    event.preventDefault();
+    const client = clientRef.current;
+    if (!client || !restoreInput.trim()) return;
+    setKeyToolBusy(true);
+    setError("");
+    setKeyToolNotice("");
+    try {
+      const result = await restoreFromRecoveryKey(client, restoreInput);
+      setRestoreInput("");
+      setKeyToolNotice(`Restored ${result.imported} of ${result.total} session keys from encrypted key backup.`);
+      setMessages(extractRoomMessages(client, connection.matrixRoomId, connection.matrixUserId));
+      setHealth(await inspectCryptoHealth(client, connection.matrixRoomId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not restore key backup.");
+    } finally {
+      setKeyToolBusy(false);
+    }
+  }
+
+  async function handleExportRoomKeys() {
+    const client = clientRef.current;
+    if (!client) return;
+    setKeyToolBusy(true);
+    setError("");
+    setKeyToolNotice("");
+    try {
+      const { json, count } = await exportGroupRoomKeys(client, connection.matrixRoomId);
+      const blob = new Blob([json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `privatecircle-${connection.groupId.slice(0, 8)}-room-keys.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setKeyToolNotice(`Exported ${count} Megolm session key${count === 1 ? "" : "s"} strictly for this room. Share only with an authorized all_history member over a secure channel.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not export room keys.");
+    } finally {
+      setKeyToolBusy(false);
+    }
+  }
+
+  async function handleImportRoomKeys(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    const client = clientRef.current;
+    if (!client || !file) return;
+    setKeyToolBusy(true);
+    setError("");
+    setKeyToolNotice("");
+    try {
+      const rawJson = await file.text();
+      const { imported } = await importGroupRoomKeys(client, rawJson, connection.matrixRoomId);
+      setKeyToolNotice(`Imported ${imported} Megolm session key${imported === 1 ? "" : "s"} for this room into local device storage.`);
+      setMessages(extractRoomMessages(client, connection.matrixRoomId, connection.matrixUserId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not import room keys.");
+    } finally {
+      setKeyToolBusy(false);
+    }
   }
 
   function handleLock() {
@@ -346,21 +418,56 @@ export function EncryptedChatClient({
       )}
 
       {phase === "ready" && (
-        <section className="feature" style={{ display: "flex", gap: 10, flexWrap: "wrap", padding: 14 }}>
-          {!health.keyBackupActive && (
-            <button className="button secondary" type="button" disabled={settingUpRecovery} onClick={handleRecoverySetup} style={{ padding: "8px 14px", fontSize: 12 }}>
-              {settingUpRecovery ? "Generating key…" : "Set up recovery key & backup"}
+        <section className="feature" style={{ display: "grid", gap: 10, padding: 14 }}>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            {!health.keyBackupActive && (
+              <button className="button secondary" type="button" disabled={settingUpRecovery} onClick={handleRecoverySetup} style={{ padding: "8px 14px", fontSize: 12 }}>
+                {settingUpRecovery ? "Generating key…" : "Set up recovery key & backup"}
+              </button>
+            )}
+            {!health.crossSigningReady && (
+              <button className="button secondary" type="button" onClick={handleCrossSigning} style={{ padding: "8px 14px", fontSize: 12 }}>
+                Initialize cross-signing
+              </button>
+            )}
+            <button className="text-button" type="button" onClick={() => setShowKeyTools((v) => !v)} style={{ padding: "4px 6px", fontSize: 12 }}>
+              {showKeyTools ? "Hide key recovery & history sharing" : "Key recovery & history sharing"}
             </button>
-          )}
-          {!health.crossSigningReady && (
-            <button className="button secondary" type="button" onClick={handleCrossSigning} style={{ padding: "8px 14px", fontSize: 12 }}>
-              Initialize cross-signing
-            </button>
-          )}
+          </div>
           {crossSigningNote === "uia_required" && (
-            <span style={{ fontSize: 12, color: "#65552f", alignSelf: "center" }}>
-              Homeserver requires interactive auth for cross-signing upload (tracked as a follow-up compatibility item).
+            <span style={{ fontSize: 12, color: "#65552f" }}>
+              Homeserver requires interactive auth ({uiaStages.length > 0 ? uiaStages.join(", ") : "UIA"}) to reset cross-signing keys. PrivateCircle never stores or exposes Matrix account passwords in the browser.
             </span>
+          )}
+          {keyToolNotice && <p role="status" style={{ margin: 0, color: "#116b4b", fontSize: 12 }}>{keyToolNotice}</p>}
+          {showKeyTools && (
+            <div style={{ display: "grid", gap: 12, borderTop: "1px solid #e6ece8", paddingTop: 12 }}>
+              <form onSubmit={handleRestoreBackup} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <input
+                  value={restoreInput}
+                  onChange={(e) => setRestoreInput(e.target.value)}
+                  placeholder="Paste encoded recovery key to restore backup…"
+                  autoComplete="off"
+                  spellCheck={false}
+                  style={{ flex: 1, minWidth: 220, padding: "8px 12px", border: "1px solid #d9e2db", borderRadius: 999, background: "white", fontSize: 12 }}
+                />
+                <button className="button secondary" type="submit" disabled={keyToolBusy || !restoreInput.trim()} style={{ padding: "8px 14px", fontSize: 12 }}>
+                  Restore backup
+                </button>
+              </form>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
+                <button className="button secondary" type="button" disabled={keyToolBusy} onClick={() => void handleExportRoomKeys()} style={{ padding: "8px 14px", fontSize: 12 }}>
+                  Export this room&apos;s keys (JSON)
+                </button>
+                <label className="button secondary" style={{ padding: "8px 14px", fontSize: 12, cursor: "pointer" }}>
+                  Import room keys (JSON)
+                  <input type="file" accept="application/json,.json" hidden disabled={keyToolBusy} onChange={(e) => void handleImportRoomKeys(e)} />
+                </label>
+                <span style={{ color: "var(--muted)", fontSize: 11 }}>
+                  Keys stay strictly on your device. Exporting allows an authorized <code>all_history</code> member to decrypt past messages covered by those sessions.
+                </span>
+              </div>
+            </div>
           )}
         </section>
       )}

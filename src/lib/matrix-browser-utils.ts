@@ -286,3 +286,86 @@ export function formatPresenceLabel(presence: string | undefined): string {
       return "Offline";
   }
 }
+
+export type MinimalRoomKeyExport = {
+  algorithm: string;
+  room_id: string;
+  session_id: string;
+  sender_key: string;
+  session_key: string;
+  forwarding_curve25519_key_chain: string[];
+  sender_claimed_keys: Record<string, string>;
+};
+
+/**
+ * Validates a Matrix Megolm room-key JSON export and scopes it strictly to one room ID
+ * so keys from another group can never be accidentally imported across groups.
+ */
+export function filterAndValidateRoomKeysJson(rawJson: string, expectedRoomId: string): MinimalRoomKeyExport[] {
+  if (!expectedRoomId) throw new Error("Target room ID is required.");
+  if (!rawJson.trim()) throw new Error("Key export file is empty.");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error("Key export file is not valid JSON.");
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error("Key export must be a JSON array of Megolm session keys.");
+  }
+
+  const matched: MinimalRoomKeyExport[] = [];
+  for (const item of parsed) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new Error("Key export contains an invalid session entry.");
+    }
+    const rec = item as Record<string, unknown>;
+    if (
+      typeof rec.algorithm !== "string" ||
+      typeof rec.room_id !== "string" ||
+      typeof rec.session_id !== "string" ||
+      typeof rec.sender_key !== "string" ||
+      typeof rec.session_key !== "string"
+    ) {
+      throw new Error("Key export entry is missing required Megolm fields.");
+    }
+    if (rec.room_id !== expectedRoomId) {
+      throw new Error("Key export contains keys for a different room and was rejected.");
+    }
+    matched.push({
+      algorithm: rec.algorithm,
+      room_id: rec.room_id,
+      session_id: rec.session_id,
+      sender_key: rec.sender_key,
+      session_key: rec.session_key,
+      forwarding_curve25519_key_chain: Array.isArray(rec.forwarding_curve25519_key_chain)
+        ? rec.forwarding_curve25519_key_chain.filter((k): k is string => typeof k === "string")
+        : [],
+      sender_claimed_keys:
+        rec.sender_claimed_keys && typeof rec.sender_claimed_keys === "object" && !Array.isArray(rec.sender_claimed_keys)
+          ? (rec.sender_claimed_keys as Record<string, string>)
+          : {},
+    });
+  }
+
+  if (matched.length === 0) {
+    throw new Error("No session keys found for this group room.");
+  }
+  return matched;
+}
+
+/** Extracts unique UIA stage names returned in a Matrix 401 response payload, if present. */
+export function extractUiaFlowStages(error: unknown): string[] {
+  const data = (error as { data?: { flows?: unknown } } | null)?.data;
+  if (!data || !Array.isArray(data.flows)) return [];
+  const stages = new Set<string>();
+  for (const flow of data.flows) {
+    const flowStages = (flow as { stages?: unknown } | null)?.stages;
+    if (Array.isArray(flowStages)) {
+      for (const stage of flowStages) {
+        if (typeof stage === "string" && stage.trim()) stages.add(stage);
+      }
+    }
+  }
+  return Array.from(stages);
+}
