@@ -5,15 +5,27 @@ PrivateCircle is a Google-authenticated group chat for private, end-to-end encry
 ## Run locally
 
 1. Install packages with `npm install`.
-2. Copy `.env.example` to `.env.local`. Replace the app/session and encryption placeholders with unique random values, then enter your Google OAuth web client ID and secret.
+2. Copy `.env.example` to `.env.local` and populate unique random values plus your Google OAuth web client ID and secret (and optionally `RESEND_API_KEY` for real email delivery).
 3. In Google Cloud, authorize `http://localhost:3000/auth/google/callback` as a redirect URI.
-4. Start the local app database with `docker compose --env-file .env.local up -d app-db`. The example `DATABASE_URL` matches the Compose service's local-only password.
-5. Apply the app schema with `npm run db:migrate`.
-6. Generate the local Synapse config and secrets with `npm run matrix:setup`.
-7. Start Synapse and its separate database with `docker compose --env-file .env.local up -d synapse-db synapse`. The homeserver config under `.local/synapse` is local-only and ignored by Git. Federation and public registration are disabled.
-8. Start PrivateCircle with `npm run dev` and open `http://localhost:3000`.
+4. Start PostgreSQL and Synapse with `docker compose up -d app-db synapse-db synapse` (after running `npm run matrix:setup` and `npm run matrix:bootstrap-admin` on first setup; homeserver config under `.local/synapse` is local-only and ignored by Git, with federation and public registration disabled).
+5. Apply the app schema with `node --env-file=.env.local ./node_modules/drizzle-kit/bin.cjs migrate`.
+6. Start the Matrix authorization gateway with `npm run gateway:dev` (port `4100`).
+7. Start PrivateCircle with `npm run dev` and open `http://localhost:3000`.
+8. Run a background rotation/inactivity/email sweep with `npm run worker:once` (or `npm run worker:dev` continuously).
 
-If `.env.local` changes while the server is running, restart `npm run dev` so Next.js reloads the environment. The email provider is optional for local sign-in and group creation; Synapse is needed for chat integration.
+If `.env.local` changes while servers are running, restart `npm run dev` and `npm run gateway:dev` so they reload the environment. Without `RESEND_API_KEY`, pending daily code emails remain encrypted in `email_deliveries` and can be inspected locally with `npm run dev:outbox`.
+
+## Verification commands
+
+- `npm run lint` — ESLint checks
+- `npm run typecheck` — Next.js TypeScript strict check
+- `npm run gateway:typecheck` — Fastify gateway TypeScript strict check
+- `npx vitest run --maxWorkers=4` — unit, auth, migration integrity, and security boundary tests
+- `npm run test:integration` — live PostgreSQL + Synapse + gateway + Rust/WASM Megolm integration tests
+- `npm run build` — production Next.js build
+- `npm audit --audit-level=high` — dependency security audit
+
+See [OPERATIONS_RUNBOOK.md](docs/OPERATIONS_RUNBOOK.md) for emergency owner-transfer policy, timezone-change boundaries, backup/restore drills, free-tier beta disclosures, and pre-beta security audit scope.
 
 ## Current product decisions
 

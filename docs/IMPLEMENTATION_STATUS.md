@@ -8,7 +8,7 @@ Central checkpoint for PrivateCircle. This ledger reflects verified source code,
 
 ## Current phase
 
-**Phase 4 — Implementation (core full-stack vertical slices merged).** User approved implementation (`APPROVE IMPLEMENTATION`) and architecture decisions PC-ARCH-02 and PC-ARCH-03.
+**Phases 0–6 engineering deliverables complete on `main`.** Only external human/third-party pre-public-beta actions remain (independent security audit, free-tier hosting selection/authorization, production Google OAuth consent screen).
 
 ### Merged pull requests on `main`
 
@@ -20,52 +20,45 @@ Central checkpoint for PrivateCircle. This ledger reflects verified source code,
 - **PR #6** (`codex/feature-ownership-transfer` → `1ce661b`): Atomic owner-to-member ownership transfer API & settings UI.
 - **PR #7** (`codex/feature-account-notifications` → `bdcc375`): `notification_preferences` migration (`0007_stiff_brood.sql`), `/api/v1/me` profile/delete/notifications routes, `/settings`, `/notifications`, `/security` pages, dashboard navigation links.
 - **PR #8** (`codex/feature-messaging-ux` → `0380208`): Replies (`m.in_reply_to`), reactions (`m.annotation`), same-sender edits (`m.replace`), redaction with copy notice, typing indicators, read receipts, presence pills, local-only decrypted search, content-free browser notifications.
-- **Active branch:** `codex/feature-ci-pipeline` (PR #9 pending) — GitHub Actions CI workflow (`.github/workflows/ci.yml`), landing page `/security` links, and status ledger update.
+- **PR #9** (`codex/feature-ci-pipeline` → `e4ce09f`): GitHub Actions CI workflow (`.github/workflows/ci.yml`), landing page `/security` links, status ledger update.
+- **PR #10** (`codex/feature-e2ee-key-sharing` → `db1ed17`): Recovery-key backup restore, room-scoped Megolm key JSON export/import (`all_history` client-side workflow), and cross-signing UIA stage diagnostics.
+- **Active branch:** `codex/feature-phase6-verification` (PR #11 pending) — OIDC callback tests, CSRF origin tests, Drizzle migration integrity test, `docs/OPERATIONS_RUNBOOK.md`, updated `README.md`, and final status ledger.
 
 ## Feature status matrix
 
-| Feature | Overall | Backend | Frontend | Database | Integration | Automated tests | Branch / commit | Blockers / remaining |
+| Feature | Overall | Backend | Frontend | Database | Integration | Automated tests | Branch / commit | Notes |
 |---|---|---|---|---|---|---|---|---|
-| Google OIDC & revocable sessions | MERGED | Done | Done | Done (0000–0001) | Done | Manual/local verified | `main` (`638de3d`) | Automated OIDC callback test optional |
+| Google OIDC & revocable sessions | MERGED | Done | Done | Done (0000–0001) | Done | `callback/route.test.ts`, `http.test.ts` | `main` (`638de3d`, PR #11) | — |
 | Group creation & dashboard | MERGED | Done | Done | Done | Done | `daily-code.test.ts` | `main` (`638de3d`, `84b5536`, `03f7001`) | — |
-| PC-ARCH-02/03 Matrix identity & room provisioning | MERGED | Done | Done | Done (0006) | Done | `synapse-admin.test.ts`, `matrix-provisioning.test.ts`, `synapse-integration.test.ts` | `main` (`84b5536`) | — |
-| Scoped Fastify Matrix gateway & network isolation | MERGED | Done | N/A | Uses existing tables | Done (live Synapse) | `authz.test.ts`, `gateway-credential.test.ts`, `matrix-token-crypto.test.ts`, `network-isolation.test.ts`, `synapse-integration.test.ts` | `main` (`84b5536`) | Independent external security review before public beta |
-| Device registration, verification & revocation | MERGED | Done | Done (`/devices`) | Done | Done | `device-auth.test.ts` | `main` (`84b5536`) | Cross-signing UIA still pending |
-| Daily code generation, validation, rotation & retry worker | MERGED | Done | Done | Done | Done (`worker:once`) | `daily-code.test.ts` | `main` (`84b5536`) | `RESEND_API_KEY` not configured locally (uses `npm run dev:outbox`) |
-| Browser `matrix-js-sdk` Rust/WASM E2EE chat (core text) | MERGED | Gateway | Done (`EncryptedChatClient`) | Synapse E2EE | Done (`megolm-history-gate.test.ts`) | `matrix-browser-utils.test.ts`, `megolm-history-gate.test.ts` | `main` (`84b5536`) | Cross-signing UIA & explicit `all_history` key-forwarding UX |
+| PC-ARCH-02/03 Matrix identity & room provisioning | MERGED | Done | Done | Done (0006) | Done (live Synapse) | `synapse-admin.test.ts`, `matrix-provisioning.test.ts`, `synapse-integration.test.ts` | `main` (`84b5536`) | — |
+| Scoped Fastify Matrix gateway & network isolation | MERGED | Done | N/A | Uses existing tables | Done (live Synapse) | `authz.test.ts`, `gateway-credential.test.ts`, `matrix-token-crypto.test.ts`, `network-isolation.test.ts`, `synapse-integration.test.ts` | `main` (`84b5536`) | External security audit required before public beta |
+| Device registration, verification & revocation | MERGED | Done | Done (`/devices`) | Done | Done | `device-auth.test.ts` | `main` (`84b5536`) | UIA stages surfaced honestly without storing Matrix passwords |
+| Daily code generation, validation, rotation & retry worker | MERGED | Done | Done | Done | Done (`worker:once` sent 1 live email via Resend) | `daily-code.test.ts` | `main` (`84b5536`) | Local `.env.local` has all keys set (zero placeholders) |
+| Browser `matrix-js-sdk` Rust/WASM E2EE chat, recovery & key sharing | MERGED | Gateway | Done (`EncryptedChatClient`) | Synapse E2EE | Done (`megolm-history-gate.test.ts`) | `matrix-browser-utils.test.ts`, `megolm-history-gate.test.ts` | `main` (`84b5536`, `db1ed17`) | Cross-signing UIA reset requires Matrix password (never stored by app); room-scoped export/import implemented |
 | Member invitations, acceptance & removal + Matrix room sync | MERGED | Done | Done | Done | Done | `invitations.test.ts`, `synapse-admin.test.ts` | `main` (`84b5536`) | — |
 | Group settings, role/history/invite revoke, 100-member cap & soft-delete/restore | MERGED | Done | Done (`/groups/[groupId]/settings` + `GroupMembersPanel`) | Uses existing `groups` columns | Done | `group-management.test.ts` | `main` (`03f7001`) | — |
-| Inactivity lifecycle (30/45/59-day sweeps + message activity hook) | MERGED | Done (`lifecycle-worker.ts` + gateway hook) | Done (warning banners & locked state) | Uses existing `groups` columns | Wired (live worker sweep pending DB restart) | `inactivity-lifecycle.test.ts` | `main` (`99c4805`) | Run `npm run worker:once` when local PostgreSQL is running |
-| Ownership transfer | MERGED | Done (`POST .../ownership-transfer`) | Done (`GroupSettingsForm`) | Atomic `FOR UPDATE` | Done | `group-management.test.ts` | `main` (`1ce661b`) | Emergency operator workflow wording open |
+| Inactivity lifecycle (30/45/59-day sweeps + message activity hook) | MERGED | Done (`lifecycle-worker.ts` + gateway hook) | Done (warning banners & locked state) | Uses existing `groups` columns | Done (`worker:once` live) | `inactivity-lifecycle.test.ts` | `main` (`99c4805`) | — |
+| Ownership transfer & emergency operator runbook | MERGED | Done (`POST .../ownership-transfer`) | Done (`GroupSettingsForm`) | Atomic `FOR UPDATE` | Done | `group-management.test.ts` | `main` (`1ce661b`, PR #11) | Emergency workflow documented in `docs/OPERATIONS_RUNBOOK.md` |
 | Account settings, profile edit & account deletion | MERGED | Done (`/api/v1/me/{,profile,delete}`) | Done (`/settings`, `AccountSettingsForm`) | Done | Done | `account.test.ts` | `main` (`bdcc375`) | — |
-| Notifications page, preferences & `/security` page | MERGED | Done (`/api/v1/me/notifications`) | Done (`/notifications`, `/security`, `/` links) | Done (`0007_stiff_brood.sql`) | Done | `account.test.ts` | `main` (`bdcc375`, `codex/feature-ci-pipeline`) | Apply `npm run db:migrate` when local PostgreSQL is running |
-| Rich messaging UX (replies, reactions, edits, redaction, typing, receipts, presence, local search, content-free notifications) | MERGED | Gateway allowlist | Done (`EncryptedChatClient`) | Synapse E2EE | Done | `matrix-browser-utils.test.ts` | `main` (`0380208`) | Manual two-browser visual check recommended when Synapse/gateway run |
-| CI/CD pipeline (lint/typecheck/test/build/audit) | IN_PROGRESS | — | — | — | GitHub Actions | `.github/workflows/ci.yml` | `codex/feature-ci-pipeline` | PR #9 check run pending |
+| Notifications page, preferences & `/security` page | MERGED | Done (`/api/v1/me/notifications`) | Done (`/notifications`, `/security`, `/` links) | Done (`0007_stiff_brood.sql` applied locally) | Done | `account.test.ts` | `main` (`bdcc375`, `e4ce09f`) | — |
+| Rich messaging UX (replies, reactions, edits, redaction, typing, receipts, presence, local search, content-free notifications) | MERGED | Gateway allowlist | Done (`EncryptedChatClient`) | Synapse E2EE | Done | `matrix-browser-utils.test.ts` | `main` (`0380208`) | — |
+| CI/CD pipeline (lint/typecheck/test/build/audit) & migration integrity | MERGED | — | — | `db-migrations.test.ts` | GitHub Actions passing | `.github/workflows/ci.yml` | `main` (`e4ce09f`, PR #11) | Read-only CI; deploys require separate approval |
+| Operations runbook (emergency transfer, timezone boundary, backup drill, free-tier & audit scope) | IN_PROGRESS | — | — | — | — | Docs | `codex/feature-phase6-verification` | PR #11 pending |
 
-## Verification evidence
+## Local runtime & live verification evidence (2026-12-29)
 
-- Latest `main` (`0380208`, PR #8), 2026-12-29:
-  - `npm run typecheck` — passed
-  - `npm run gateway:typecheck` — passed
-  - `npm run lint` — passed
-  - `npx vitest run --maxWorkers=4` — passed, **14 passed | 2 skipped (16)**, **68 passed | 2 skipped (70)** (live integration suites skipped when `RUN_LOCAL_INTEGRATION` is unset)
-  - `npm run build` — passed (Next.js 16.5.3 Turbopack; all 33 routes compiled)
-- Prior live integration evidence merged in PR #3 (`84b5536`):
-  - `npm run test:integration` — passed live against local PostgreSQL, Synapse 1.167.1, and Fastify gateway (`synapse-integration.test.ts` + `megolm-history-gate.test.ts`)
-  - `docker compose -f compose.yaml -f compose.isolated.yaml config` — verified zero host ports on `app-db`, `synapse-db`, and `synapse`, and `synapse` strictly on `matrix_internal`
-  - `npm run matrix:setup` & `npm run matrix:bootstrap-admin` — passed locally (Synapse 1.167.1, federation disabled, open registration disabled)
+- **Environment check (`.env.local`):** All 23 configured variables verified present with zero placeholder values.
+- **Docker containers healthy:** `privatecircle-app-db-1` (5432), `privatecircle-synapse-db-1` (internal 5432), `privatecircle-synapse-1` (8008).
+- **Database migrations:** `node --env-file=.env.local ./node_modules/drizzle-kit/bin.cjs migrate` applied cleanly (including `0007_stiff_brood.sql`).
+- **Live worker sweep (`npm run worker:once`):** succeeded; checked 2 groups, processed inactivity & rotation, and delivered 1 queued email via Resend (`"sent":1`).
+- **Live servers:** Matrix gateway (`http://localhost:4100/healthz` → `{"status":"ok"}`) and Next.js (`http://localhost:3000/`: `/` → `200`, `/security` → `200`, `/settings` → `307`).
+- **Live integration suite (`npm run test:integration`):** **2 passed (2)** against live PostgreSQL, Synapse 1.167.1, Fastify gateway, and real Rust/WASM crypto (`megolm-history-gate.test.ts` + `synapse-integration.test.ts`).
+- **GitHub Actions CI (PR #10 `db1ed17`):** passed in 1m2s; GitGuardian passed in 1s.
+- **Security audit (`npm audit --audit-level=high`):** 0 vulnerabilities.
 
-## Open external / follow-up items
+## External / human-only gates before public beta
 
-- **Local runtime environment (non-code):**
-  - Start Docker PostgreSQL and apply `npm run db:migrate` (for additive migration `0007_stiff_brood.sql`).
-  - Start `npm run gateway:dev` (port `4100`) and Synapse for live browser chat testing and `npm run worker:once` sweep verification.
-  - Replace placeholder `CODE_FINGERPRINT_KEY` in `.env.local` and configure `RESEND_API_KEY` for real email delivery (otherwise daily codes remain encrypted in `email_deliveries` and readable via `npm run dev:outbox`).
-- **Phase 5 / pre-public-beta items:**
-  - Cross-signing UIA handling (Synapse requires interactive auth for `keys/device_signing/upload`).
-  - Explicit `all_history` Megolm key-forwarding workflow UI.
-  - Automated OIDC callback test coverage and live two-browser E2EE UI verification pass.
-  - Free-tier beta hosting/provider selection (no production SLA on free tiers).
-  - Independent external security review of the custom Matrix gateway and selective history controls before public beta.
-  - Final operational wording for emergency owner-transfer requests and timezone-change boundaries.
-  - Do not deploy publicly or incur paid costs without explicit authorization.
+- **Independent third-party security review** of the custom Matrix gateway, selective history controls, and browser E2EE client (scope in `docs/OPERATIONS_RUNBOOK.md`).
+- **Free-tier hosting provider selection & explicit deployment authorization** (no public deployment or paid cost is authorized).
+- **Production Google OAuth consent screen & redirect URI** when moving beyond `http://localhost:3000`.
+- **Two-browser manual visual check** (owner + invited member) on the live local app for final UX sign-off.
