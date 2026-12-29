@@ -99,6 +99,35 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
     .where(and(eq(groupMemberships.groupId, groupId), eq(groupMemberships.status, "active")));
 
   const isOwner = row.role === "owner";
+
+  if (row.group.status !== "active") {
+    return (
+      <main className="form-page">
+        <Link href="/dashboard" className="back-link">← Back to circles</Link>
+        <span className="eyebrow">Private group · {row.group.status === "deletion_pending" ? "pending deletion" : "deleted"}</span>
+        <h1>{row.group.name}</h1>
+        <section className="security-note" style={{ margin: "20px 0" }}>
+          {row.group.status === "deletion_pending" ? (
+            <>
+              <strong>Access to this group is locked.</strong>
+              <br />
+              {row.group.restoreUntil
+                ? `Scheduled for permanent deletion after ${row.group.restoreUntil.toLocaleString()}.`
+                : "This group is inside its deletion recovery window."}
+            </>
+          ) : (
+            <strong>This group has been permanently deleted.</strong>
+          )}
+        </section>
+        {isOwner && row.group.status === "deletion_pending" && (
+          <Link className="button" href={`/groups/${groupId}/settings`}>
+            Open settings to restore
+          </Link>
+        )}
+      </main>
+    );
+  }
+
   const pendingInvites = isOwner
     ? await db
         .select({
@@ -111,7 +140,7 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
         .where(and(eq(invitations.groupId, groupId), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)))
     : [];
 
-  return <main className="form-page"><Link href="/dashboard" className="back-link">← Back to circles</Link><span className="eyebrow">Private group · {row.role}</span><h1>{row.group.name}</h1><p className="form-intro" style={{ marginBottom: 24 }}>{row.group.description || "A private group conversation"}</p>
+  return <main className="form-page"><div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 45 }}><Link href="/dashboard" className="back-link" style={{ marginBottom: 0 }}>← Back to circles</Link>{isOwner && <Link href={`/groups/${groupId}/settings`} className="text-button" style={{ fontSize: 13 }}>Group settings →</Link>}</div><span className="eyebrow">Private group · {row.role}</span><h1>{row.group.name}</h1><p className="form-intro" style={{ marginBottom: 24 }}>{row.group.description || "A private group conversation"}</p>
     <GroupSetupPanel
       groupId={groupId}
       role={row.role}
