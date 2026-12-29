@@ -5,6 +5,8 @@ import {
   buildTextMessageContent,
   buildTimelineMessages,
   cryptoDatabasePrefixFor,
+  extractUiaFlowStages,
+  filterAndValidateRoomKeysJson,
   filterDecryptedMessages,
   formatContentFreeNotification,
   formatMatrixTimelineEvent,
@@ -183,5 +185,27 @@ describe("Matrix browser utilities", () => {
     expect(formatPresenceLabel("online")).toBe("Online");
     expect(formatPresenceLabel("unavailable")).toBe("Away");
     expect(formatPresenceLabel(undefined)).toBe("Offline");
+  });
+
+  it("validates Megolm room key exports strictly per room and extracts UIA stages", () => {
+    const validKey = {
+      algorithm: "m.megolm.v1.aes-sha2",
+      room_id: "!roomA:localhost",
+      session_id: "sess1",
+      sender_key: "curve1",
+      session_key: "key1",
+    };
+    expect(filterAndValidateRoomKeysJson(JSON.stringify([validKey]), "!roomA:localhost")).toHaveLength(1);
+    expect(() => filterAndValidateRoomKeysJson(JSON.stringify([validKey]), "!roomB:localhost")).toThrow(/different room/);
+    expect(() => filterAndValidateRoomKeysJson("not-json", "!roomA:localhost")).toThrow(/JSON/);
+    expect(() => filterAndValidateRoomKeysJson("[]", "!roomA:localhost")).toThrow(/No session keys/);
+
+    expect(
+      extractUiaFlowStages({
+        httpStatus: 401,
+        data: { flows: [{ stages: ["m.login.password"] }, { stages: ["m.login.password", "m.login.email.identity"] }] },
+      }),
+    ).toEqual(["m.login.password", "m.login.email.identity"]);
+    expect(extractUiaFlowStages(new Error("boom"))).toEqual([]);
   });
 });
