@@ -12,6 +12,7 @@ export default function HomePage() {
       <header className="topbar">
         <Link className="brand" href="/" aria-label="PrivateCircle home"><span className="brand-mark">PC</span>privatecircle</Link>
         <nav className="toplinks" aria-label="Main navigation">
+          <Link href="/security">Security</Link>
           <a href="#privacy">Privacy</a>
           <a href="#how">How it works</a>
           <a className="button" href="/auth/google/start">Sign in with Google</a>
@@ -50,7 +51,7 @@ export default function HomePage() {
       </section>
 
       <aside className="security-note" id="privacy"><strong>Security note:</strong> end-to-end encryption is only shown as active after device setup succeeds. A daily code cannot erase messages or keys already received by a device. PrivateCircle is in development; its security claims remain subject to implementation and verification.</aside>
-      <footer className="footer"><span>© 2026 PrivateCircle</span><span>Built for the conversations that matter.</span></footer>
+      <footer className="footer"><span>© 2026 PrivateCircle</span><span><Link href="/security">Security model</Link> · Built for the conversations that matter.</span></footer>
     </main>
   );
 }
