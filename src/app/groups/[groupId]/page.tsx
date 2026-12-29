@@ -6,7 +6,7 @@ import { z } from "zod";
 import { GroupMembersPanel } from "@/components/group-members-panel";
 import { GroupSetupPanel } from "@/components/group-setup-panel";
 import { getDb } from "@/lib/db";
-import { dailyCredentials, deviceGroupGrants, emailDeliveries, groupDeviceIdentities, groupMemberIdentities, groupMemberships, groups, invitations, users } from "@/lib/db/schema";
+import { dailyCredentials, deviceGroupGrants, emailDeliveries, groupDeviceIdentities, groupMemberIdentities, groupMemberships, groups, invitations, notificationPreferences, users } from "@/lib/db/schema";
 import { DEVICE_COOKIE_NAME, deriveDeviceStatus, deriveGroupGateStatus, getCurrentDevice } from "@/lib/device-auth";
 import { env } from "@/lib/env";
 import { getSession } from "@/lib/session";
@@ -76,6 +76,11 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
     .from(emailDeliveries)
     .where(and(eq(emailDeliveries.groupId, groupId), eq(emailDeliveries.kind, "daily_group_code"), eq(emailDeliveries.recipientUserId, session.userId)))
     .orderBy(desc(emailDeliveries.createdAt))
+    .limit(1);
+  const [notifPref] = await db
+    .select({ browserNotificationsEnabled: notificationPreferences.browserNotificationsEnabled })
+    .from(notificationPreferences)
+    .where(eq(notificationPreferences.userId, session.userId))
     .limit(1);
   const accessStatus = deriveGroupGateStatus({
     deviceStatus,
@@ -151,6 +156,8 @@ export default async function GroupPage({ params }: { params: Promise<{ groupId:
     )}
     <GroupSetupPanel
       groupId={groupId}
+      groupName={row.group.name}
+      browserNotificationsEnabled={notifPref?.browserNotificationsEnabled ?? false}
       role={row.role}
       gatewayOrigin={env.GATEWAY_PUBLIC_ORIGIN}
       deviceStatus={deviceStatus}

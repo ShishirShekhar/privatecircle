@@ -1,9 +1,12 @@
 "use client";
 
-import type { MatrixClient } from "matrix-js-sdk";
+import type { MatrixClient, TimelineEvents } from "matrix-js-sdk";
 import {
+  buildEditMessageContent,
+  buildReactionContent,
+  buildTextMessageContent,
+  buildTimelineMessages,
   cryptoDatabasePrefixFor,
-  formatMatrixTimelineEvent,
   type ChatTimelineMessage,
 } from "@/lib/matrix-browser-utils";
 
@@ -120,15 +123,123 @@ export async function inspectCryptoHealth(client: MatrixClient, roomId: string):
   };
 }
 
-/** Sends a text message ONLY after verifying Rust crypto is active and the room is encrypted. */
-export async function sendEncryptedGroupMessage(client: MatrixClient, roomId: string, text: string): Promise<void> {
-  const trimmed = text.trim();
-  if (!trimmed) return;
+async function assertRoomEncrypted(client: MatrixClient, roomId: string): Promise<void> {
   const crypto = client.getCrypto();
   if (!crypto) throw new Error("End-to-end encryption is not initialized.");
   const roomEncrypted = await crypto.isEncryptionEnabledInRoom(roomId);
-  if (!roomEncrypted) throw new Error("Refusing to send message: room encryption is not confirmed.");
-  await client.sendTextMessage(roomId, trimmed);
+  if (!roomEncrypted) throw new Error("Refusing to send event: room encryption is not confirmed.");
+}
+
+/** Sends a text message (optionally replying to another event) ONLY after confirming room encryption. */
+export async function sendEncryptedGroupMessage(
+  client: MatrixClient,
+  roomId: string,
+  text: string,
+  options?: { replyToEventId?: string | null },
+): Promise<void> {
+  if (!text.trim()) return;
+  await assertRoomEncrypted(client, roomId);
+  const content = buildTextMessageContent(text, options?.replyToEventId);
+  await client.sendMessage(roomId, content as unknown as TimelineEvents["m.room.message"]);
+}
+
+/** Sends an encrypted `m.replace` edit event for the caller's own message. */
+export async function editEncryptedGroupMessage(
+  client: MatrixClient,
+  roomId: string,
+  targetEventId: string,
+  newText: string,
+): Promise<void> {
+  await assertRoomEncrypted(client, roomId);
+  const content = buildEditMessageContent(targetEventId, newText);
+  await client.sendMessage(roomId, content as unknown as TimelineEvents["m.room.message"]);
+}
+
+/** Sends an encrypted `m.reaction` annotation event. */
+export async function sendEncryptedReaction(
+  client: MatrixClient,
+  roomId: string,
+  targetEventId: string,
+  key: string,
+): Promise<void> {
+  await assertRoomEncrypted(client, roomId);
+  const sdk = await import("matrix-js-sdk");
+  const content = buildReactionContent(targetEventId, key);
+  await client.sendEvent(
+    roomId,
+    sdk.EventType.Reaction,
+    content as unknown as TimelineEvents["m.reaction"],
+  );
+}
+
+/** Redacts the caller's own message event on the homeserver. */
+export async function redactGroupMessage(
+  client: MatrixClient,
+  roomId: string,
+  targetEventId: string,
+): Promise<void> {
+  await client.redactEvent(roomId, targetEventId);
+}
+
+/** Best-effort typing notification through the gateway. */
+export async function sendTypingIndicator(
+  client: MatrixClient,
+  roomId: string,
+  isTyping: boolean,
+): Promise<void> {
+  await client.sendTyping(roomId, isTyping, isTyping ? 15_000 : 0).catch(() => undefined);
+}
+
+/** Best-effort read receipt for the latest timeline event from another user. */
+export async function sendLatestReadReceipt(
+  client: MatrixClient,
+  roomId: string,
+  currentUserId: string,
+): Promise<void> {
+  const room = client.getRoom(roomId);
+  if (!room) return;
+  const events = room.getLiveTimeline().getEvents();
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const evt = events[i];
+    const id = evt.getId();
+    if (id && !id.startsWith("~") && evt.getSender() !== currentUserId) {
+      await client.sendReadReceipt(evt).catch(() => undefined);
+      return;
+    }
+  }
+}
+
+export type RoomMemberPresence = {
+  userId: string;
+  displayName: string;
+  presence: string;
+};
+
+export function extractRoomPresence(
+  client: MatrixClient,
+  roomId: string,
+  currentUserId: string,
+): RoomMemberPresence[] {
+  const room = client.getRoom(roomId);
+  if (!room) return [];
+  return room.getJoinedMembers().map((member) => ({
+    userId: member.userId,
+    displayName: member.userId === currentUserId ? "You" : member.name || member.userId,
+    presence: client.getUser(member.userId)?.presence ?? "offline",
+  }));
+}
+
+export function extractRoomTypingUsers(
+  client: MatrixClient,
+  roomId: string,
+  currentUserId: string,
+): string[] {
+  const room = client.getRoom(roomId);
+  if (!room) return [];
+  return room
+    .getJoinedMembers()
+    .filter((member) => member.userId !== currentUserId && member.typing)
+    .map((member) => member.name || member.userId);
 }
 
 /**
@@ -180,12 +291,19 @@ export async function tryBootstrapCrossSigning(client: MatrixClient): Promise<"r
 export function extractRoomMessages(client: MatrixClient, roomId: string, currentUserId: string): ChatTimelineMessage[] {
   const room = client.getRoom(roomId);
   if (!room) return [];
-  const messages: ChatTimelineMessage[] = [];
-  for (const event of room.getLiveTimeline().getEvents()) {
-    const mapped = formatMatrixTimelineEvent(event, currentUserId);
-    if (mapped) messages.push(mapped);
+  const events = room.getLiveTimeline().getEvents();
+  const others = room.getJoinedMembers().filter((member) => member.userId !== currentUserId);
+  const readCounts = new Map<string, number>();
+  for (const event of events) {
+    const id = event.getId();
+    if (!id || event.getSender() !== currentUserId) continue;
+    let count = 0;
+    for (const member of others) {
+      if (room.hasUserReadEvent(member.userId, id)) count += 1;
+    }
+    if (count > 0) readCounts.set(id, count);
   }
-  return messages.sort((a, b) => a.timestamp - b.timestamp);
+  return buildTimelineMessages(events, currentUserId, readCounts);
 }
 
 export function stopClientSafely(client: MatrixClient | null) {

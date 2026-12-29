@@ -8,6 +8,8 @@ import type { MatrixConnectionParams } from "@/lib/matrix-browser-client";
 
 type Props = {
   groupId: string;
+  groupName: string;
+  browserNotificationsEnabled: boolean;
   role: string;
   gatewayOrigin: string;
   deviceStatus: "unregistered" | "pending_verification" | "verified" | "revoked";
@@ -96,6 +98,8 @@ export function GroupSetupPanel(props: Props) {
     return (
       <EncryptedChatClient
         connection={connection}
+        groupName={props.groupName}
+        browserNotificationsEnabled={props.browserNotificationsEnabled}
         onLock={() => {
           setConnection(null);
           setNotice("Chat locked and in-memory gateway credential cleared.");
