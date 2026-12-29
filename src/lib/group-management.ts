@@ -85,3 +85,25 @@ export function canRevokeInvitation(input: {
   if (input.revokedAt) return { allowed: false, reason: "already_revoked" };
   return { allowed: true };
 }
+
+export function canTransferOwnership(input: {
+  actorRole: string;
+  actorUserId: string;
+  groupStatus: GroupLifecycleStatus;
+  groupName: string;
+  confirmName: string;
+  targetUserId: string;
+  targetStatus: string | null;
+}):
+  | { allowed: true }
+  | { allowed: false; reason: "not_owner" | "group_unavailable" | "confirmation_mismatch" | "invalid_target" } {
+  if (input.actorRole !== "owner") return { allowed: false, reason: "not_owner" };
+  if (input.groupStatus !== "active") return { allowed: false, reason: "group_unavailable" };
+  if (input.confirmName.trim() !== input.groupName.trim()) {
+    return { allowed: false, reason: "confirmation_mismatch" };
+  }
+  if (!input.targetUserId || input.targetUserId === input.actorUserId || input.targetStatus !== "active") {
+    return { allowed: false, reason: "invalid_target" };
+  }
+  return { allowed: true };
+}

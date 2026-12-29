@@ -1,10 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { GroupSettingsForm } from "@/components/group-settings-form";
 import { getDb } from "@/lib/db";
-import { groupMemberships, groups } from "@/lib/db/schema";
+import { groupMemberships, groups, users } from "@/lib/db/schema";
 import { getSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +43,16 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
     );
   }
 
+  const candidates = await db
+    .select({
+      userId: users.id,
+      displayName: users.displayName,
+      role: groupMemberships.role,
+    })
+    .from(groupMemberships)
+    .innerJoin(users, eq(users.id, groupMemberships.userId))
+    .where(and(eq(groupMemberships.groupId, groupId), eq(groupMemberships.status, "active"), ne(groupMemberships.userId, session.userId)));
+
   const avatarKind = (["leaf", "sun", "moon", "spark"].includes(row.group.avatarKind)
     ? row.group.avatarKind
     : "leaf") as "leaf" | "sun" | "moon" | "spark";
@@ -63,6 +73,8 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
         initialAvatarKind={avatarKind}
         status={row.group.status}
         restoreUntil={row.group.restoreUntil?.toISOString() ?? null}
+        transferCandidates={candidates
+          .filter((c): c is { userId: string; displayName: string; role: "admin" | "member" } => c.role !== "owner")}
       />
     </main>
   );
